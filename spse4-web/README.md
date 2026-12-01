@@ -7,6 +7,29 @@ Single-page app. No framework, no build step. One HTML, one CSS, one JS.
 Drop into any static file server or let `pack-spse4-server` serve it via
 its `client_dir` option.
 
+## First-run setup
+
+The client uses three JavaScript libraries (Cytoscape.js, dagre,
+cytoscape-dagre).  These are *not* loaded from a CDN; they are
+vendored locally so SPSE4 works on airgapped machines and without
+leaking Referer information to third-party hosts.
+
+After cloning, fetch the vendored copies once:
+
+```sh
+cd spse4-web
+sh fetch-vendor.sh
+```
+
+This downloads three files (~600 KB total) into `vendor/`.  The
+files are gitignored so each clone fetches its own copy.  Re-run
+after pulling if `index.html`'s pinned versions change.
+
+For airgapped deployment: run `fetch-vendor.sh` once on a
+network-connected machine, then copy the entire `spse4-web/`
+directory (including `vendor/`) to the target via your transfer
+mechanism (pydiode, USB, etc.).
+
 ## Features
 
 - Interactive graph view of any microtheory's task DAG

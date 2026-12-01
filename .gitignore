@@ -32,3 +32,6 @@
 # Tarballs (these are release artifacts, not source)
 *.tar.gz
 *.tgz
+
+# Vendored web dependencies (run spse4-web/fetch-vendor.sh to populate)
+spse4-web/vendor/*.js
