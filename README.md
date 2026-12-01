@@ -230,4 +230,4 @@ SPSE4 as a network service must remain free.
 
 ## Contact
 
-Andrew Dougherty — <adougher9@yahoo.com> — [FRDCSA](https://frdcsa.org/)
+Andrew Dougherty — <552578+aindilis@users.noreply.github.com> — [FRDCSA](https://frdcsa.org/)

@@ -1,5 +1,25 @@
 # SPSE4 — Changelog
 
+## v0.3.2 — 2026-12-01
+
+Packaging and a launcher.
+
+### Added
+
+- **Debian packaging** (`debian/`), built with dpkg-dev alone (no
+  debhelper): the six packs, the web client, examples and docs install
+  under `/usr/share/spse4`.  Run `spse4-web/fetch-vendor.sh` before
+  building; the build stops if the client's JavaScript libraries are
+  missing, so a package never ships a client that cannot load.
+- **`spse4-server` command** (`bin/spse4-server`,
+  `tools/spse4_server_cli.pl`): `--port`, `--bind` (localhost by
+  default), `--load=FILE` (calls `spse4_seed/0` if FILE defines it),
+  `--users=FILE`, `--packs=installed` (prefer `pack_install`ed packs,
+  falling back to the bundled ones; nothing is downloaded), and
+  `--open` (the login link in a private browser window).  Without a
+  users file it makes one account with a fresh random password, and
+  warns when no microtheories exist.
+
 ## v0.3.1 — 2026-12-01
 
 Security fix: the server's default bind.

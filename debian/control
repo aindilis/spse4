@@ -1,0 +1,24 @@
+Source: spse4
+Section: misc
+Priority: optional
+Maintainer: Andrew Dougherty <552578+aindilis@users.noreply.github.com>
+Build-Depends: dpkg-dev (>= 1.19.0)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/aindilis/spse4
+
+Package: spse4
+Architecture: all
+Depends: swi-prolog-nox (>= 9.0)
+Suggests: swi-prolog-odbc, firefox-esr | chromium
+Description: microtheory-partitioned task-graph planner with a web client
+ SPSE4 keeps task graphs (tasks, dependencies and other relations, durations,
+ deadlines) in microtheories, computes schedules and critical paths, and
+ serves them over HTTP and Pengines with per-microtheory access control.
+ A Cytoscape.js browser client shows and edits the graphs.
+ .
+ Six SWI-Prolog packs are installed under /usr/share/spse4: allen,
+ mt_store, pddl, spse4_core, spse4_scheduler and spse4_server.  The
+ spse4-server command starts the server on localhost.  The optional MySQL
+ storage backend needs swi-prolog-odbc and prolog-mysql-store (not
+ packaged here); the default in-memory backend needs neither.

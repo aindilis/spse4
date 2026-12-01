@@ -1,0 +1,56 @@
+#!/usr/bin/make -f
+# spse4 is pure SWI-Prolog plus a static web client: nothing to compile.
+# Uses only dpkg-dev (no debhelper), like plpa.
+#
+# The web client's JavaScript libraries (spse4-web/vendor/*.js) are not in
+# git; run spse4-web/fetch-vendor.sh once before building.  The build stops
+# if they are missing, so a package never ships a client that can't load.
+
+PKG   := spse4
+DEST  := debian/$(PKG)
+SHARE := $(DEST)/usr/share/$(PKG)
+DOC   := $(DEST)/usr/share/doc/$(PKG)
+PACKS := pack-allen pack-mt-store pack-pddl pack-spse4-core pack-spse4-scheduler pack-spse4-server
+VENDOR := cytoscape.min.js dagre.min.js cytoscape-dagre.js
+
+build build-arch build-indep:
+	@for f in $(VENDOR); do \
+	  [ -s spse4-web/vendor/$$f ] || [ -n "$$SPSE4_ALLOW_NO_VENDOR" ] || \
+	  { echo "spse4-web/vendor/$$f missing: run spse4-web/fetch-vendor.sh first"; exit 1; }; \
+	done
+
+clean:
+	rm -rf $(DEST) debian/files debian/*.substvars
+
+binary-arch:
+	@echo "no architecture-dependent packages"
+
+binary-indep: build-indep
+	rm -rf $(DEST)
+	install -d $(SHARE)/bin $(SHARE)/tools $(SHARE)/spse4-web/vendor $(DEST)/usr/bin $(DOC)
+	for p in $(PACKS); do \
+	  install -d $(SHARE)/$$p; \
+	  cp -r $$p/prolog $$p/pack.pl $$p/README.md $(SHARE)/$$p/; \
+	  [ -d $$p/sql ] && cp -r $$p/sql $(SHARE)/$$p/ || true; \
+	  [ -d $$p/examples ] && cp -r $$p/examples $(SHARE)/$$p/ || true; \
+	done
+	install -m 644 spse4-web/index.html spse4-web/app.js spse4-web/app.css spse4-web/README.md $(SHARE)/spse4-web/
+	install -m 755 spse4-web/fetch-vendor.sh $(SHARE)/spse4-web/
+	-for f in $(VENDOR); do [ -s spse4-web/vendor/$$f ] && install -m 644 spse4-web/vendor/$$f $(SHARE)/spse4-web/vendor/; done
+	install -m 644 tools/spse4_server_cli.pl autopackager_demo.pl $(SHARE)/tools/
+	install -m 755 bin/spse4-server $(SHARE)/bin/spse4-server
+	ln -s ../share/$(PKG)/bin/spse4-server $(DEST)/usr/bin/spse4-server
+	dpkg-parsechangelog -SVersion > $(SHARE)/VERSION
+	install -m 644 README.md CHANGES.md debian/copyright $(DOC)/
+	[ -f docs/spse4.pdf ] && install -m 644 docs/spse4.pdf $(DOC)/ || true
+	gzip -9n -c debian/changelog > $(DOC)/changelog.gz
+	find $(DEST) -type d -exec chmod 755 {} +
+	find $(SHARE) -type f ! -path '*/bin/*' ! -name fetch-vendor.sh -exec chmod 644 {} +
+	install -d $(DEST)/DEBIAN
+	dpkg-gencontrol -p$(PKG) -P$(DEST)
+	cd $(DEST) && find usr -type f -exec md5sum {} + | sort -k2 > DEBIAN/md5sums
+	dpkg-deb --root-owner-group --build $(DEST) ..
+
+binary: binary-indep binary-arch
+
+.PHONY: build build-arch build-indep clean binary binary-arch binary-indep

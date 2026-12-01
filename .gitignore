@@ -35,3 +35,7 @@
 
 # Vendored web dependencies (run spse4-web/fetch-vendor.sh to populate)
 spse4-web/vendor/*.js
+# Debian build output
+debian/spse4/
+debian/files
+debian/*.substvars

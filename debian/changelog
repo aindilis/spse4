@@ -1,0 +1,10 @@
+spse4 (0.3.2) unstable; urgency=medium
+
+  * Debian packaging (no debhelper; builds with dpkg-dev alone).  Packs,
+    web client, examples and docs under /usr/share/spse4.
+  * New spse4-server command (tools/spse4_server_cli.pl): --port, --bind
+    (localhost by default), --load=FILE (seed via spse4_seed/0), --users,
+    and --open (a private browser window with the login link).  Without a
+    users file it makes one account with a fresh random password.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Tue, 01 Dec 2026 10:00:00 -0500

@@ -1,0 +1,4 @@
+#!/bin/sh
+# spse4-server -- start the SPSE4 server; see tools/spse4_server_cli.pl.
+here=$(dirname "$(readlink -f "$0")")
+exec swipl "$here/../tools/spse4_server_cli.pl" -- "$@"
