@@ -208,19 +208,29 @@ spse4_server_start(Options) :-
     ),
     register_pengine_app_,
     subscribe_broadcast_,
-    %  http_server's bind semantics: omit the option to bind localhost
-    %  (the SWI default); set to '0.0.0.0' to listen on all interfaces.
-    %  We expose the same semantics through our `bind` option, with
-    %  `localhost` as the explicit default for safety.
-    (   Bind == localhost
-    ->  HttpOpts = [port(Port), workers(8)]
-    ;   HttpOpts = [port(Port), workers(8), bind(Bind)]
-    ),
-    http_server(http_dispatch, HttpOpts),
+    %  http_server binds every interface when given a bare port number;
+    %  only port(Host:Port) restricts it.  (Before 0.3.1 this code
+    %  assumed the opposite, so the default "localhost" server listened
+    %  on 0.0.0.0.)  listen_address_/3 maps our bind option onto that.
+    listen_address_(Bind, Port, Address),
+    http_server(http_dispatch, [port(Address), workers(8)]),
     assertz(server_port_(Port)),
     format(user_error,
            "spse4_server: listening at http://~w:~w/~n",
            [Bind, Port]).
+
+%!  listen_address_(+Bind, +Port, -Address) is det.
+%
+%   The port(Address) to give http_server/2 for our bind option:
+%     localhost   -> localhost:Port   (127.0.0.1 only; the default)
+%     '0.0.0.0'   -> Port             (every interface)
+%     Host or IP  -> Host:Port        (that interface)
+%   A Port that is already Host:Port is used as given.
+
+listen_address_(_, Host:Port, Host:Port) :- !.
+listen_address_(localhost, Port, localhost:Port) :- !.
+listen_address_('0.0.0.0', Port, Port) :- !.
+listen_address_(Bind, Port, Bind:Port).
 
 %!  setup_mt_store_backend_(+Spec) is det.
 %

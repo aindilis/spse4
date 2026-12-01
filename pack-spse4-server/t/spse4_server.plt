@@ -810,4 +810,41 @@ test(patch_edges_fires_property_changed_broadcast) :-
         ),
         teardown_server_(Port)).
 
+
+% ---------------------------------------------------------------
+%   Bind address (0.3.1): default must be loopback only
+% ---------------------------------------------------------------
+
+test(listen_address_mapping) :-
+    spse4_server:listen_address_(localhost, 4040, A1), A1 == localhost:4040,
+    spse4_server:listen_address_('0.0.0.0', 4040, A2), A2 == 4040,
+    spse4_server:listen_address_('192.0.2.7', 4040, A3), A3 == '192.0.2.7':4040,
+    spse4_server:listen_address_(localhost, h:1, A4), A4 == h:1.
+
+% Linux: the listening socket's local address must be 127.0.0.1
+test(default_listens_on_loopback_only,
+     [condition(exists_file('/proc/net/tcp'))]) :-
+    pick_port_(Port),
+    spse4_server_start([ port(Port), users_file('/nonexistent/users.pl') ]),
+    setup_call_cleanup(
+        true,
+        ( listening_addresses_(Port, Addrs),
+          assertion(Addrs \== []),
+          assertion(forall(member(A, Addrs), A == '0100007F')) ),
+        spse4_server_stop(Port)).
+
+listening_addresses_(Port, Addrs) :-
+    format(atom(PortHex), '~|~`0t~16r~4+', [Port]),
+    upcase_atom(PortHex, PH),
+    read_file_to_string('/proc/net/tcp', S, []),
+    split_string(S, "\n", " ", [_|Lines]),
+    findall(Addr,
+            ( member(L, Lines),
+              split_string(L, " ", " ", Fs0), exclude(==(""), Fs0, Fs),
+              Fs = [_, Local, _, State|_], State == "0A",
+              split_string(Local, ":", "", [AddrS, PH0]),
+              atom_string(PHA, PH0), PHA == PH,
+              atom_string(Addr, AddrS) ),
+            Addrs).
+
 :- end_tests(spse4_server).
