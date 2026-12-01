@@ -1143,13 +1143,7 @@
           State.mt = v.payload.mt;
           const sel = document.getElementById('mt-select');
           if (sel && sel.value !== State.mt) {
-            // Add the option dynamically if it isn't there yet
-            if (!Array.from(sel.options).some(o => o.value === State.mt)) {
-              const opt = document.createElement('option');
-              opt.value = State.mt;
-              opt.textContent = State.mt;
-              sel.appendChild(opt);
-            }
+            ensureMtOption(sel, State.mt);
             sel.value = State.mt;
           }
         }
@@ -1440,10 +1434,33 @@
       State.auth = { user: u, password: p };
       document.getElementById('conn-user').textContent = u;
     }
-    const mt = params.get('mt');
+    // Microtheories: ?mts=a,b,c lists them in the selector, ?mt= picks one.
+    // The selector's built-in options (index.html) are only a default, so
+    // add any named microtheory that isn't there yet; otherwise the
+    // selector shows a blank while the page quietly loads State.mt.
+    const sel = document.getElementById('mt-select');
+    const mtsParam = params.get('mts');
+    const mts = mtsParam ? mtsParam.split(',').map(s => s.trim()).filter(Boolean) : [];
+    if (mts.length) {
+      Array.from(sel.options).forEach(o => {
+        if (!mts.includes(o.value)) o.remove();   // only what was asked for
+      });
+    }
+    const mt = params.get('mt') || mts[0];
+    if (mt && !mts.includes(mt)) mts.push(mt);
+    mts.forEach(m => ensureMtOption(sel, m));
     if (mt) {
       State.mt = mt;
-      document.getElementById('mt-select').value = mt;
+      sel.value = mt;
+    }
+  }
+
+  function ensureMtOption(sel, mt) {
+    if (!Array.from(sel.options).some(o => o.value === mt)) {
+      const opt = document.createElement('option');
+      opt.value = mt;
+      opt.textContent = mt;
+      sel.appendChild(opt);
     }
   }
 
