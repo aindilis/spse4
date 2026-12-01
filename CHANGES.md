@@ -1,5 +1,36 @@
 # SPSE4 — Changelog
 
+## v0.3.1 — 2026-12-01
+
+Security fix: the server's default bind.
+
+### Security
+
+- **`spse4_server` listened on every network interface by default**,
+  although it reported `listening at http://localhost:4040/`.  The
+  start code passed a bare `port(Port)` to `http_server/2`, which binds
+  all interfaces; only `port(Host:Port)` restricts it.  If you ran the
+  server (including `examples/server_demo.pl` and its demo accounts)
+  on a shared network, update.  Fixed: the default `bind(localhost)`
+  now listens on 127.0.0.1 only; `bind('0.0.0.0')` still listens on
+  every interface, and any other host or IP binds that interface.
+  The mapping is `listen_address_/3` in `spse4_server.pl`.
+
+### Added
+
+- Tests `listen_address_mapping` and
+  `default_listens_on_loopback_only` (the latter reads
+  `/proc/net/tcp` on Linux and checks the listening socket is
+  127.0.0.1).
+
+### Changed
+
+- `spse4-web`: the microtheory selector follows `?mt=` (it showed a
+  blank when the microtheory wasn't one of its built-in options), and
+  `?mts=a,b` lists exactly those microtheories.
+- `spse4-web/fetch-vendor.sh` downloads the JavaScript dependencies
+  for offline use; `spse4-web/vendor/*.js` is git-ignored.
+
 ## v0.3.0 — 2026-05-10
 
 Persistent storage backend.  The microtheory store gets a pluggable

@@ -463,7 +463,7 @@ health_handler(_Request) :-
     findall(P, server_port_(P), Ports),
     aggregate_all(count, user_record_(_, _, _), NUsers),
     reply_json_dict(_{ status: ok,
-                       version: "0.2.3",
+                       version: "0.3.1",
                        ports: Ports,
                        users: NUsers
                      }).

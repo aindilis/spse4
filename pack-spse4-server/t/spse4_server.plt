@@ -91,7 +91,7 @@ test(health_endpoint) :-
           json_read_dict(Stream, Dict),
           close(Stream),
           assertion(Dict.status == "ok"),
-          assertion(Dict.version == "0.2.3")
+          assertion(Dict.version == "0.3.1")
         ),
         teardown_server_(Port)).
 
