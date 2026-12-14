@@ -1,0 +1,116 @@
+SPSE4 -- installation
+=====================
+
+SPSE4 is a task-graph planner for SWI-Prolog with a browser client.  These
+steps are for Debian 13 (trixie) or newer.  Commands starting with "sudo"
+need administrator rights.  After each step, "Check:" says how to tell it
+worked.
+
+SPSE4's package depends on prolog-mysql-store, which is not in Debian, so
+install that first (part 1).  SPSE4 runs without a database by default;
+part 4 adds MySQL/MariaDB storage so graphs survive a restart.
+
+
+1. Install prolog-mysql-store
+-----------------------------
+
+Follow section 1 of prolog-mysql-store's INSTALL.txt
+(https://github.com/aindilis/prolog-mysql-store).  Its sections 2-4 (the
+database) are only needed for part 4 below.
+
+Check:
+
+    dpkg -l prolog-mysql-store | grep ^ii
+
+
+2. Build and install SPSE4
+--------------------------
+
+    sudo apt install git dpkg-dev swi-prolog-nox curl
+    git clone https://github.com/aindilis/spse4
+    cd spse4
+    spse4-web/fetch-vendor.sh
+    dpkg-buildpackage -us -uc -b
+    sudo apt install ../spse4_*_all.deb
+
+fetch-vendor.sh downloads the three JavaScript libraries the browser
+client uses (Cytoscape.js, dagre, cytoscape-dagre); the build stops if
+they are missing.
+
+Check:
+
+    dpkg -l spse4 | grep ^ii
+    spse4-server --help
+
+The first prints one line with the version; the second prints the usage.
+
+Optional: run the test suite from the checkout.
+
+    swipl run_all_tests.pl 2>&1 | tail -2
+
+ends with "==== All tests passed ====".  The MySQL tests are skipped
+unless set up as in part 5.
+
+
+3. First run (in memory)
+------------------------
+
+    spse4-server --load=/usr/share/spse4/pack-spse4-server/examples/smoke_seed.pl
+
+Check: it prints
+
+    SPSE4 at http://localhost:4040/?u=me&p=...&mts=smoke
+    Storage: in memory (...)
+
+Open that link in a browser: a graph of three tasks.  The password in the
+link is new on every run.  Stop the server with Ctrl-C.  The server
+listens only on this machine unless given --bind.
+
+
+4. Keep graphs in MySQL/MariaDB
+-------------------------------
+
+a. Set up the database server and keep it off the network: sections 2 and
+   3 of prolog-mysql-store's INSTALL.txt.
+
+b. Create SPSE4's database, user and DSN, with both of SPSE4's schema
+   files:
+
+       prolog-mysql-store-setup --db spse4 --user spse4 --dsn spse4 \
+         --schema /usr/share/spse4/pack-mt-store/sql/spse4_schema.sql \
+         --schema /usr/share/spse4/pack-mt-store/sql/spse4_addon.sql
+
+   Check: it ends with "isql: connected", "SWI-Prolog odbc: connected"
+   and "Done."
+
+c. Start the server on MySQL and seed it once:
+
+       spse4-server --mysql=spse4 --load=/usr/share/spse4/pack-spse4-server/examples/smoke_seed.pl
+
+   Check: the banner says "Storage: MySQL, DSN spse4" and the link ends
+   in "mts=smoke".  Stop it with Ctrl-C.
+
+d. Start it again without --load:
+
+       spse4-server --mysql=spse4
+
+   Check: the link still ends in "mts=smoke" and the browser shows the
+   same three tasks.  They came from the database.
+
+From now on, start the server with --mysql=spse4.  Use --load only for
+seed files that, like smoke_seed.pl, check whether their data already
+exists.
+
+
+5. Optional: run the MySQL tests
+--------------------------------
+
+The tests empty several tables on every run, so give them their own
+database, never the one from part 4:
+
+    prolog-mysql-store-setup --db spse4_test_db --user spse4_test --dsn spse4_test \
+      --schema pack-mt-store/sql/spse4_schema.sql \
+      --schema pack-mt-store/sql/spse4_addon.sql -y
+    SPSE4_MYSQL_DSN=spse4_test swipl run_all_tests.pl 2>&1 | tail -2
+
+(from the checkout).  Check: more tests run than in part 2, and all pass.

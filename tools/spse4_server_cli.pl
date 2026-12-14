@@ -1,7 +1,13 @@
 /*  tools/spse4_server_cli.pl -- start the SPSE4 server (the spse4-server command).
 
     spse4-server [--port=4040] [--bind=localhost] [--load=FILE ...]
-                 [--users=FILE] [--packs=installed] [--open] [--help]
+                 [--mysql=DSN] [--users=FILE] [--packs=installed]
+                 [--open] [--help]
+
+    --mysql=DSN   keep microtheories and tasks in MySQL/MariaDB through
+                  prolog-mysql-store, using ODBC DSN from ~/.odbc.ini
+                  (create it with prolog-mysql-store-setup; see INSTALL).
+                  Without it the store is in memory and lost on exit.
 
     --load=FILE   consult FILE before serving; if it defines spse4_seed/0,
                   that is called to create microtheories and tasks (the
@@ -84,6 +90,7 @@ main(Argv) :-
     (   option(help(true), Opts) -> usage, halt(0) ; true ),
     option(port(Port), Opts, 4040),
     option(bind(Bind), Opts, localhost),
+    storage_backend(Opts, Backend),
     forall(member(load(F), Opts), load_seed(F)),
     nb_getval(spse4_root, Root),
     atomic_list_concat([Root, '/spse4-web'], Web),
@@ -100,10 +107,42 @@ Give --load a file that defines spse4_seed/0 (it creates the tasks).~n", [])
         spse4_user_add(me, Pass, [write(Mts)]),
         Server = [users_file('/nonexistent/users.pl')], Login = me(Pass, Mts)
     ),
-    spse4_server_start([port(Port), bind(Bind), client_dir(Web), acl_mode(strict) | Server]),
+    spse4_server_start([port(Port), bind(Bind), client_dir(Web), acl_mode(strict),
+                        mt_store_backend(Backend) | Server]),
     banner(Port, Bind, Login, URL),
+    storage_banner(Backend),
     (   option(open(true), Opts) -> open_private(URL) ; true ),
     thread_get_message(_).
+
+%   storage_backend(+Opts, -Spec)
+%   With --mysql=DSN, switch mt_store to MySQL now, before --load runs
+%   and before the "me" account's microtheory list is taken, so both
+%   see the stored data.  The server is given the same Spec.
+storage_backend(Opts, mysql([connection_id(DSN)])) :-
+    option(mysql(DSN0), Opts), !,
+    atom_string(DSN, DSN0),
+    (   catch(use_module(library(mt_store_mysql)), E, true), nonvar(E)
+    ->  format(user_error, "Cannot load the MySQL backend: ~q~n\
+Is prolog-mysql-store installed?~n", [E]),
+        halt(1)
+    ;   true
+    ),
+    (   catch(mt_store_mysql:mt_store_mysql_init([connection_id(DSN)]), E2, true), nonvar(E2)
+    ->  format(user_error, "Cannot use MySQL DSN '~w': ~q~n\
+Create it with (see /usr/share/doc/spse4/INSTALL.txt):~n\
+  prolog-mysql-store-setup --db ~w --user ~w --dsn ~w \\~n\
+    --schema /usr/share/spse4/pack-mt-store/sql/spse4_schema.sql \\~n\
+    --schema /usr/share/spse4/pack-mt-store/sql/spse4_addon.sql~n", [DSN, E2, DSN, DSN, DSN]),
+        halt(1)
+    ;   mt_store:backend_register(mt_store_mysql)
+    ).
+storage_backend(_, memory).
+
+storage_banner(memory) :-
+    format("Storage: in memory (lost when the server stops; --mysql=DSN keeps it)~n").
+storage_banner(mysql(O)) :-
+    option(connection_id(DSN), O),
+    format("Storage: MySQL, DSN ~w~n", [DSN]).
 
 load_seed(F) :-
     consult(F),
@@ -130,7 +169,7 @@ banner(Port, Bind, Login, URL) :-
     format("Ctrl-C to stop.~n").
 
 usage :-
-    format("spse4-server [--port=4040] [--bind=localhost] [--load=FILE] [--users=FILE] [--packs=installed] [--open]~n"),
+    format("spse4-server [--port=4040] [--bind=localhost] [--load=FILE] [--mysql=DSN] [--users=FILE] [--packs=installed] [--open]~n"),
     format("See the header of tools/spse4_server_cli.pl.~n").
 
 %   open_private(+URL): a private window in the first browser found

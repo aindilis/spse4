@@ -1,3 +1,16 @@
+spse4 (0.3.4) unstable; urgency=medium
+
+  * spse4-server --mysql=DSN keeps microtheories and tasks in MySQL/MariaDB
+    through prolog-mysql-store.  The backend is switched before --load runs,
+    so seeds and the "me" account see the stored data; the banner says
+    which storage is in use.
+  * New pack-spse4-server/examples/smoke_seed.pl: a three-task seed that is
+    safe to load more than once, for checking a fresh install and, with
+    --mysql, that data survives a restart.
+  * Add INSTALL.txt.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Mon, 14 Dec 2026 16:25:00 -0500
+
 spse4 (0.3.3) unstable; urgency=medium
 
   * Depend on prolog-mysql-store (>= 1.0.1), now packaged; drop the

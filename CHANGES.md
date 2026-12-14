@@ -1,5 +1,21 @@
 # SPSE4 — Changelog
 
+## v0.3.4 — 2026-12-14
+
+MySQL storage from the command line, and install instructions.
+
+### Added
+
+- **`spse4-server --mysql=DSN`** keeps microtheories and tasks in
+  MySQL/MariaDB through prolog-mysql-store.  The backend is switched
+  before `--load` runs, so seed files and the `me` account see the
+  stored data.  The banner reports the storage in use.
+- **`pack-spse4-server/examples/smoke_seed.pl`**: a three-task seed,
+  safe to load more than once, for checking an install and that data
+  survives a restart with `--mysql`.
+- **`INSTALL.txt`**: step-by-step install with checks, in memory and
+  with MySQL.
+
 ## v0.3.3 — 2026-12-14
 
 Packaged MySQL store.
