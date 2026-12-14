@@ -9,8 +9,8 @@ Homepage: https://github.com/aindilis/spse4
 
 Package: spse4
 Architecture: all
-Depends: swi-prolog-nox (>= 9.0)
-Suggests: swi-prolog-odbc, firefox-esr | chromium
+Depends: swi-prolog-nox (>= 9.0), prolog-mysql-store (>= 1.0.1)
+Suggests: odbc-mariadb, mariadb-server, firefox-esr | chromium
 Description: microtheory-partitioned task-graph planner with a web client
  SPSE4 keeps task graphs (tasks, dependencies and other relations, durations,
  deadlines) in microtheories, computes schedules and critical paths, and
@@ -19,6 +19,7 @@ Description: microtheory-partitioned task-graph planner with a web client
  .
  Six SWI-Prolog packs are installed under /usr/share/spse4: allen,
  mt_store, pddl, spse4_core, spse4_scheduler and spse4_server.  The
- spse4-server command starts the server on localhost.  The optional MySQL
- storage backend needs swi-prolog-odbc and prolog-mysql-store (not
- packaged here); the default in-memory backend needs neither.
+ spse4-server command starts the server on localhost.  The default
+ backend keeps graphs in memory; the MySQL backend uses
+ prolog-mysql-store, which this package installs, plus a MariaDB or
+ MySQL server and ODBC driver set up as in its README.Debian.

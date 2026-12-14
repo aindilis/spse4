@@ -1,5 +1,19 @@
 # SPSE4 — Changelog
 
+## v0.3.3 — 2026-12-14
+
+Packaged MySQL store.
+
+### Changed
+
+- **The Debian package depends on `prolog-mysql-store` (>= 1.0.1)**,
+  now packaged on its own.  `spse4-server` and `run_all_tests.pl` add
+  `/usr/share/prolog-mysql-store/prolog` to the library path when it
+  exists, so the MySQL backend's `library(mysql_store)` loads from the
+  package.  The in-memory backend is still the default; the MySQL
+  backend needs a database and ODBC set up as in prolog-mysql-store's
+  README.Debian.
+
 ## v0.3.2 — 2026-12-01
 
 Packaging and a launcher.

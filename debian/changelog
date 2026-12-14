@@ -1,3 +1,13 @@
+spse4 (0.3.3) unstable; urgency=medium
+
+  * Depend on prolog-mysql-store (>= 1.0.1), now packaged; drop the
+    separate swi-prolog-odbc Suggests (prolog-mysql-store pulls it in).
+  * spse4-server and run_all_tests.pl add /usr/share/prolog-mysql-store/prolog
+    to the library path when present, so library(mysql_store) loads from
+    the package.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Mon, 14 Dec 2026 15:25:00 -0500
+
 spse4 (0.3.2) unstable; urgency=medium
 
   * Debian packaging (no debhelper; builds with dpkg-dev alone).  Packs,

@@ -51,6 +51,11 @@ setup_ :-
     add_pack_('pack-pddl'),
     add_pack_('pack-spse4-scheduler'),
     add_pack_('pack-spse4-server'),
+    (   exists_directory('/usr/share/prolog-mysql-store/prolog')
+    ->  assertz(user:file_search_path(library, '/usr/share/prolog-mysql-store/prolog')),
+        format("  added search path: /usr/share/prolog-mysql-store/prolog~n")
+    ;   true
+    ),
 
     format("~n---- Loading pack modules ----~n"),
     try_load_module_(allen),

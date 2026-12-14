@@ -33,6 +33,18 @@
 :- use_module(library(lists)).
 :- use_module(library(process)).
 
+%   add_mysql_store_dir
+%   The Debian package prolog-mysql-store installs library(mysql_store)
+%   here; add it after the bundled packs so the MySQL backend can load.
+mysql_store_dir('/usr/share/prolog-mysql-store/prolog').
+
+add_mysql_store_dir :-
+    mysql_store_dir(Dir),
+    (   exists_directory(Dir)
+    ->  assertz(user:file_search_path(library, Dir))
+    ;   true
+    ).
+
 %   use_pack_dir(+Pref, +Root, +Dir, +Name)
 %   bundled (default): always use the copy shipped next to this script,
 %   so the six packs are the versions tested together.
@@ -59,6 +71,7 @@ use_pack_dir(_, Root, P, Name) :-
                           'pack-spse4-core'-spse4_core, 'pack-spse4-scheduler'-spse4_scheduler,
                           'pack-spse4-server'-spse4_server]),
           use_pack_dir(Pref, Root, P, Name)),
+   add_mysql_store_dir,
    nb_setval(spse4_root, Root).
 
 :- use_module(library(mt_store)).
