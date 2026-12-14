@@ -128,11 +128,11 @@ Is prolog-mysql-store installed?~n", [E]),
     ;   true
     ),
     (   catch(mt_store_mysql:mt_store_mysql_init([connection_id(DSN)]), E2, true), nonvar(E2)
-    ->  format(user_error, "Cannot use MySQL DSN '~w': ~q~n\
-Create it with (see /usr/share/doc/spse4/INSTALL.txt):~n\
-  prolog-mysql-store-setup --db ~w --user ~w --dsn ~w \\~n\
-    --schema /usr/share/spse4/pack-mt-store/sql/spse4_schema.sql \\~n\
-    --schema /usr/share/spse4/pack-mt-store/sql/spse4_addon.sql~n", [DSN, E2, DSN, DSN, DSN]),
+    ->  format(user_error, "Cannot use MySQL DSN '~w': ~q~n", [DSN, E2]),
+        format(user_error, "Create it with (see /usr/share/doc/spse4/INSTALL.txt):~n", []),
+        format(user_error, "  prolog-mysql-store-setup --db ~w --user ~w --dsn ~w \\~n", [DSN, DSN, DSN]),
+        format(user_error, "    --schema /usr/share/spse4/pack-mt-store/sql/spse4_schema.sql \\~n", []),
+        format(user_error, "    --schema /usr/share/spse4/pack-mt-store/sql/spse4_addon.sql~n", []),
         halt(1)
     ;   mt_store:backend_register(mt_store_mysql)
     ).
