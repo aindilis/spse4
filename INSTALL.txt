@@ -6,6 +6,9 @@ steps are for Debian 13 (trixie) or newer.  Commands starting with "sudo"
 need administrator rights.  After each step, "Check:" says how to tell it
 worked.
 
+Once installed, "man spse4-server" lists the options and
+/usr/share/doc/spse4/USING.md explains the model and the browser client.
+
 SPSE4's package depends on prolog-mysql-store, which is not in Debian, so
 install that first (part 1).  SPSE4 runs without a database by default;
 part 4 adds MySQL/MariaDB storage so graphs survive a restart.

@@ -1,3 +1,13 @@
+spse4 (0.3.8) unstable; urgency=medium
+
+  * Add a man page, spse4-server(1).
+  * Add docs/USING.md, a short guide to microtheories, tasks, edges,
+    durations and PERT, goals and the critical path, the browser client's
+    keys, seed files, storage and accounts; installed in /usr/share/doc.
+  * INSTALL.txt and README point to both.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Tue, 15 Dec 2026 08:20:00 -0500
+
 spse4 (0.3.7) unstable; urgency=medium
 
   * Web client: a "full text" toggle (toolbar chip, or the l key) shows

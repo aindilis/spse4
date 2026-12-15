@@ -1,0 +1,164 @@
+.TH SPSE4-SERVER 1 "December 2026" "spse4 0.3.8" "User Commands"
+.SH NAME
+spse4-server \- serve SPSE4 task graphs to the browser client
+.SH SYNOPSIS
+.B spse4-server
+.RB [ \-\-port=\fIPORT\fR ]
+.RB [ \-\-bind=\fIHOST\fR ]
+.RB [ \-\-load=\fIFILE\fR ...]
+.RB [ \-\-mysql=\fIDSN\fR ]
+.RB [ \-\-users=\fIFILE\fR ]
+.RB [ \-\-packs=installed ]
+.RB [ \-\-open ]
+.RB [ \-\-help ]
+.SH DESCRIPTION
+.B spse4-server
+starts the SPSE4 HTTP server and its browser client.  SPSE4 keeps task
+graphs: tasks with properties (text, status, kind, duration), linked by
+typed edges, grouped into microtheories.  The client shows a microtheory
+as a graph, edits tasks and edges, and highlights the critical path to a
+chosen goal task.
+.PP
+On start the server prints a banner with a login link.  The link contains
+the password, so treat it as a secret: don't paste it into chats or
+screenshots.
+.PP
+Without
+.BR \-\-mysql ,
+everything is kept in memory and is lost when the server stops; seed
+files given with
+.B \-\-load
+are then the lasting copy.
+.SH OPTIONS
+.TP
+.BI \-\-port= PORT
+TCP port to listen on.  Default 4040.
+.TP
+.BI \-\-bind= HOST
+Address to listen on.
+.B localhost
+(the default) accepts connections from this machine only.
+.B 0.0.0.0
+accepts them on every interface; the server speaks plain HTTP, so do this
+only behind TLS or a VPN.
+.TP
+.BI \-\-load= FILE
+Consult the Prolog file
+.I FILE
+before serving.  If it defines
+.BR spse4_seed/0 ,
+that is called to create microtheories, tasks and edges.  May be given
+more than once.  Seed files that check what already exists before
+creating it (as the bundled
+.I smoke_seed.pl
+does) are safe to load against a persistent store more than once.
+.TP
+.BI \-\-mysql= DSN
+Keep microtheories, tasks and edges in MySQL or MariaDB through
+prolog-mysql-store, using the ODBC data source
+.I DSN
+from
+.IR ~/.odbc.ini .
+The storage is switched before any
+.B \-\-load
+runs.  Create the DSN and load SPSE4's schema with
+.BR prolog-mysql-store-setup (1);
+see EXAMPLES.
+.TP
+.BI \-\-users= FILE
+User accounts, as a Prolog file of
+.B spse4_user_add/3
+directives (see FILES).  Default
+.I ~/.config/spse4/users.pl
+if it exists.  Without a users file, one account
+.B me
+is made with a new random password on every run and write access to
+every microtheory that exists after loading.
+.TP
+.B \-\-packs=installed
+Prefer SPSE4 packs installed with SWI-Prolog's
+.BR pack_install/1 ,
+for example a newer development checkout; packs not installed fall back
+to the bundled copies.  By default all six bundled packs are used.
+.TP
+.B \-\-open
+Open the login link in a private browser window (Firefox, else Chromium
+or Chrome).  The password is visible in the browser's command line to
+other local users while it runs.
+.TP
+.B \-\-help
+Print a usage summary and exit.
+.SH BROWSER CLIENT
+Keys (when not typing in a form field):
+.TP
+.B n
+new task
+.TP
+.B e
+new edge
+.TP
+.B r
+refresh
+.TP
+.B f
+centre on the selected task
+.TP
+.B l
+toggle full task text in the boxes (also the
+.B full text
+toolbar chip)
+.TP
+.B Esc
+clear the selection and goal, or close a dialog
+.PP
+To see a critical path, click a task, choose
+.B Set as goal
+in the side panel, and leave the
+.B critical path
+chip ticked.  Tasks on the longest chain of dependencies to the goal,
+by duration, turn purple.
+.SH FILES
+.TP
+.I ~/.config/spse4/users.pl
+User accounts; keep it mode 600.  Example:
+.RS
+.nf
+:- spse4_user_add(andrew, "a-password",
+                  [ read([household_it, public]),
+                    write([household_it]) ]).
+.fi
+.RE
+.TP
+.I ~/.odbc.ini
+ODBC data sources, written by
+.BR prolog-mysql-store-setup (1).
+.TP
+.I /usr/share/spse4/pack-mt-store/sql/
+SPSE4's MySQL schema files.
+.TP
+.I /usr/share/spse4/pack-spse4-server/examples/smoke_seed.pl
+A small seed for checking an install.
+.TP
+.I /usr/share/doc/spse4/
+README, INSTALL.txt, USING.md, CHANGES.md.
+.SH EXAMPLES
+In memory, with the smoke-test seed:
+.PP
+.nf
+  spse4-server \-\-load=/usr/share/spse4/pack-spse4-server/examples/smoke_seed.pl
+.fi
+.PP
+Set up MySQL storage once, then run on it:
+.PP
+.nf
+  prolog-mysql-store-setup \-\-db spse4 \-\-user spse4 \-\-dsn spse4 \e
+    \-\-schema /usr/share/spse4/pack-mt-store/sql/spse4_schema.sql \e
+    \-\-schema /usr/share/spse4/pack-mt-store/sql/spse4_addon.sql
+  spse4-server \-\-mysql=spse4
+.fi
+.SH SEE ALSO
+.BR prolog-mysql-store-setup (1),
+.BR swipl (1).
+.PP
+.I /usr/share/doc/spse4/USING.md
+explains microtheories, tasks, durations and the critical path.

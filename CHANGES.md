@@ -1,5 +1,14 @@
 # SPSE4 — Changelog
 
+## v0.3.8 — 2026-12-15
+
+### Added
+
+- **`man spse4-server`**: options, browser keys, files, examples.
+- **`docs/USING.md`**: microtheories, tasks, edges and gates, durations
+  and PERT, goals and the critical path (with its limits), the browser
+  client, seed files, storage and accounts.
+
 ## v0.3.7 — 2026-12-15
 
 ### Added

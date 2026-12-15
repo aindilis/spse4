@@ -41,7 +41,9 @@ binary-indep: build-indep
 	install -m 755 bin/spse4-server $(SHARE)/bin/spse4-server
 	ln -s ../share/$(PKG)/bin/spse4-server $(DEST)/usr/bin/spse4-server
 	dpkg-parsechangelog -SVersion > $(SHARE)/VERSION
-	install -m 644 README.md INSTALL.txt CHANGES.md debian/copyright $(DOC)/
+	install -m 644 README.md INSTALL.txt CHANGES.md docs/USING.md debian/copyright $(DOC)/
+	install -d $(DEST)/usr/share/man/man1
+	gzip -9n -c docs/spse4-server.1 > $(DEST)/usr/share/man/man1/spse4-server.1.gz
 	[ -f docs/spse4.pdf ] && install -m 644 docs/spse4.pdf $(DOC)/ || true
 	gzip -9n -c debian/changelog > $(DOC)/changelog.gz
 	find $(DEST) -type d -exec chmod 755 {} +
