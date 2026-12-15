@@ -1,3 +1,11 @@
+spse4 (0.3.7) unstable; urgency=medium
+
+  * Web client: a "full text" toggle (toolbar chip, or the l key) shows
+    each task's text, wrapped, in its box instead of its id.  The choice
+    is remembered per browser.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Tue, 15 Dec 2026 08:05:00 -0500
+
 spse4 (0.3.6) unstable; urgency=medium
 
   * Scheduler: finished tasks (completed, cancelled, skipped, obsoleted,

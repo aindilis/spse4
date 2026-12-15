@@ -17,6 +17,15 @@
   // State
   // ============================================================
 
+  // Per-browser preferences; storage can be missing or throw, so fall back.
+  function loadPref(key, dflt) {
+    try { const v = localStorage.getItem(key); return v === null ? dflt : JSON.parse(v); }
+    catch (_) { return dflt; }
+  }
+  function savePref(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* ignore */ }
+  }
+
   const State = {
     baseUrl: window.location.origin,
     auth: null,            // {user, password} or null
@@ -24,6 +33,7 @@
     selectedId: null,
     goalId: null,          // restrict to connected component of this goal
     showCP: true,          // critical-path overlay on
+    fullText: loadPref('spse4.fullText', false),  // node boxes show has_nl text, not ids
     statusFilters: new Set(),   // empty = all
     relationFilters: new Set(), // empty = all
     lastEventTime: 0,
@@ -213,6 +223,16 @@
 
   let cy = null;
 
+  // Toggle node boxes between task ids and full has_nl text; re-render so
+  // the layout makes room for the new box sizes.
+  function setFullText(on) {
+    State.fullText = !!on;
+    savePref('spse4.fullText', State.fullText);
+    const box = document.getElementById('ft-check');
+    if (box) box.checked = State.fullText;
+    if (State.lastSnapshot) render(State.lastSnapshot);
+  }
+
   function cytoscapeStyles() {
     const cssVar = (name) => {
       return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -239,6 +259,18 @@
           'color': cssVar('--s-open-fg') || '#444441',
           'transition-property': 'opacity, border-width, border-color, background-color',
           'transition-duration': 120,
+        },
+      },
+
+      // "full text" toggle: the task's has_nl text, wrapped, instead of its id
+      {
+        selector: 'node.ft',
+        style: {
+          'label': 'data(label)',
+          'text-wrap': 'wrap',
+          'text-max-width': 200,
+          'height': 'label',
+          'font-family': 'system-ui, sans-serif',
         },
       },
 
@@ -505,6 +537,7 @@
 
     cy.elements().remove();
     cy.add(els.nodes);
+    if (State.fullText) cy.nodes().addClass('ft');
     cy.add(edgesWithCrit);
     cy.layout({
       name: 'dagre',
@@ -1324,6 +1357,10 @@
 
     document.getElementById('refresh-btn').addEventListener('click', refresh);
 
+    const ftCheck = document.getElementById('ft-check');
+    ftCheck.checked = State.fullText;
+    ftCheck.addEventListener('change', (e) => setFullText(e.target.checked));
+
     document.getElementById('cp-check').addEventListener('change', (e) => {
       State.showCP = e.target.checked;
       refresh();
@@ -1414,6 +1451,7 @@
       if (e.key === 'r') refresh();
       else if (e.key === 'n') { e.preventDefault(); NewTaskModal.open(); }
       else if (e.key === 'e') { e.preventDefault(); EdgeModal.openForCreate(); }
+      else if (e.key === 'l') { e.preventDefault(); setFullText(!State.fullText); }
       else if (e.key === 'Escape') {
         State.selectedId = null;
         State.goalId = null;

@@ -1,5 +1,13 @@
 # SPSE4 — Changelog
 
+## v0.3.7 — 2026-12-15
+
+### Added
+
+- **"full text" toggle** in the web client (toolbar chip, or the `l`
+  key): task boxes show the task's text, wrapped at 200px, instead of
+  its id.  Remembered per browser.
+
 ## v0.3.6 — 2026-12-15
 
 ### Changed
