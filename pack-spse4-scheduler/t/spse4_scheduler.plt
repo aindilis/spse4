@@ -116,6 +116,24 @@ test(critical_path_with_pert, [setup(setup_clean)]) :-
     critical_path(proj, t3, Path),
     Path = [t1, t3].
 
+test(finished_task_counts_zero, [setup(setup_clean)]) :-
+    % t1 is completed, so its 5h no longer delays t2
+    task_create(proj, t1, [earliest_start=0, status=completed, duration=hours(5)]),
+    task_create(proj, t2, [duration=hours(1)]),
+    edge_assert(proj, t2, depends, t1, []),
+    task_earliest_start(proj, t2, E),
+    E =:= 0.
+
+test(critical_path_skips_finished, [setup(setup_clean)]) :-
+    % t1 (5h) is completed, so the open 1h t2 is what t3 waits on
+    task_create(proj, t1, [status=completed, duration=hours(5)]),
+    task_create(proj, t2, [status=open, duration=hours(1)]),
+    task_create(proj, t3, [duration=hours(1)]),
+    edge_assert(proj, t3, depends, t1, []),
+    edge_assert(proj, t3, depends, t2, []),
+    critical_path(proj, t3, Path),
+    Path = [t2, t3].
+
 % ---------------------------------------------------------------------
 % Batch schedule
 % ---------------------------------------------------------------------

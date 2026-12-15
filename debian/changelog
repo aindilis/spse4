@@ -1,3 +1,12 @@
+spse4 (0.3.6) unstable; urgency=medium
+
+  * Scheduler: finished tasks (completed, cancelled, skipped, obsoleted,
+    rejected, deleted) count zero remaining time for earliest start,
+    latest finish and slack, and are left out of the critical path, so
+    it shows the work that is left.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Tue, 15 Dec 2026 07:50:00 -0500
+
 spse4 (0.3.5) unstable; urgency=medium
 
   * Scheduler: duration = distribution(pert, [O,M,P]) (seconds) now counts

@@ -165,11 +165,8 @@ task_earliest_start(Mt, TaskId, Epoch) :-
 
 task_end_estimate_(Mt, TaskId, End) :-
     task_earliest_start(Mt, TaskId, Start),
-    (   once(task_property(Mt, TaskId, duration, D))
-    ->  duration_seconds_(D, Secs),
-        End is Start + Secs
-    ;   End = Start
-    ).
+    task_duration_seconds_(Mt, TaskId, Secs),
+    End is Start + Secs.
 
 max_or_([], Default, Default) :- !.
 max_or_([X|Xs], Default, Max) :-
@@ -198,13 +195,10 @@ task_latest_finish(Mt, TaskId, Epoch) :-
 
 task_latest_start_(Mt, TaskId, Start) :-
     task_latest_finish(Mt, TaskId, Finish),
-    (   once(task_property(Mt, TaskId, duration, D))
-    ->  duration_seconds_(D, Secs),
-        (   Finish == infinity
-        ->  Start = infinity
-        ;   Start is Finish - Secs
-        )
-    ;   Start = Finish
+    task_duration_seconds_(Mt, TaskId, Secs),
+    (   Finish == infinity
+    ->  Start = infinity
+    ;   Start is Finish - Secs
     ).
 
 min_or_([], Default, Default) :- !.
@@ -229,10 +223,7 @@ task_slack(Mt, TaskId, Slack) :-
     task_earliest_start(Mt, TaskId, ES),
     task_latest_finish(Mt, TaskId, LF),
     LF \== infinity,
-    (   task_property(Mt, TaskId, duration, D)
-    ->  duration_seconds_(D, Secs)
-    ;   Secs = 0
-    ),
+    task_duration_seconds_(Mt, TaskId, Secs),
     Slack is LF - (ES + Secs).
 
 % =====================================================================
@@ -243,6 +234,8 @@ task_slack(Mt, TaskId, Slack) :-
 %
 %   The longest-duration chain of depends-edges terminating at
 %   GoalTask.  Path is a list of task ids in execution order.
+%   Finished dependencies (see task_finished_/2) are left out: they
+%   constrain nothing any more.  Durations are remaining durations.
 critical_path(Mt, Goal, Path) :-
     longest_chain_(Mt, Goal, PathRev, _Len),
     reverse(PathRev, Path).
@@ -250,6 +243,7 @@ critical_path(Mt, Goal, Path) :-
 longest_chain_(Mt, TaskId, [TaskId|SubPath], TotalDur) :-
     findall(Chain-ChainDur,
             ( depends(Mt, TaskId, Dep),
+              \+ task_finished_(Mt, Dep),
               longest_chain_(Mt, Dep, Chain, ChainDur) ),
             Options),
     (   Options = []
@@ -259,11 +253,22 @@ longest_chain_(Mt, TaskId, [TaskId|SubPath], TotalDur) :-
         TotalDur is MyDur + SubDur
     ).
 
+%   task_duration_seconds_(+Mt, +TaskId, -Secs)
+%   Remaining duration: 0 for a finished task, else its duration
+%   property in seconds (0 if it has none).
 task_duration_seconds_(Mt, TaskId, Secs) :-
-    (   task_property(Mt, TaskId, duration, D)
+    (   task_finished_(Mt, TaskId)
+    ->  Secs = 0
+    ;   once(task_property(Mt, TaskId, duration, D))
     ->  duration_seconds_(D, Secs)
     ;   Secs = 0
     ).
+
+%   task_finished_(+Mt, +TaskId)
+%   True if the task's status means no work remains.
+task_finished_(Mt, TaskId) :-
+    once(task_property(Mt, TaskId, status, S)),
+    memberchk(S, [completed, cancelled, skipped, obsoleted, rejected, deleted]).
 
 max_chain_([Path-Dur], Path, Dur) :- !.
 max_chain_([P1-D1, P2-D2 | Rest], Best, BestD) :-

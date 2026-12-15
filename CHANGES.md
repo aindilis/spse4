@@ -1,5 +1,14 @@
 # SPSE4 — Changelog
 
+## v0.3.6 — 2026-12-15
+
+### Changed
+
+- **The scheduler counts only remaining work.**  Tasks whose status is
+  completed, cancelled, skipped, obsoleted, rejected or deleted count
+  zero time for earliest start, latest finish and slack, and are left
+  out of the critical path.  Two new scheduler tests cover it.
+
 ## v0.3.5 — 2026-12-15
 
 ### Changed
