@@ -124,7 +124,10 @@ epoch_to_datetime(Epoch, date(Y, M, D, H, Mi, S, Off, TZ, DST)) :-
 %   weeks(N)
 %   fixed(N)          same as seconds(N)
 %   range(Lo, Hi)     uncertain; we use Hi (pessimistic) for scheduling
-%   distribution(K,Ps) reserved; we pull a point estimate (future work)
+%   distribution(pert, [O,M,P])
+%                     PERT three-point estimate in seconds; we use the
+%                     PERT mean (O + 4M + P) / 6
+%   distribution(K,Ps) other kinds: reserved, treated as 0 (future work)
 %   effort(N)         total work units, not wall-clock -- treated as seconds
 
 duration_seconds_(seconds(N), N) :- !.
@@ -134,6 +137,9 @@ duration_seconds_(days(N),    S) :- !, S is N * 86400.
 duration_seconds_(weeks(N),   S) :- !, S is N * 604800.
 duration_seconds_(fixed(N),   N) :- !.
 duration_seconds_(range(_, Hi), S) :- !, duration_seconds_(Hi, S).
+duration_seconds_(distribution(pert, [O, M, P]), S) :-
+    number(O), number(M), number(P), !,
+    S is round((O + 4*M + P) / 6).
 duration_seconds_(distribution(_, _), 0) :- !.
 duration_seconds_(effort(N), N) :- !.
 duration_seconds_(N, N) :- number(N).

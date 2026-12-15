@@ -1,5 +1,15 @@
 # SPSE4 — Changelog
 
+## v0.3.5 — 2026-12-15
+
+### Changed
+
+- **PERT durations count in scheduling.**  A task with
+  `duration = distribution(pert, [O, M, P])` (seconds) now uses the
+  PERT mean `(O + 4M + P) / 6` for earliest start, latest finish,
+  slack and the critical path; before, it counted as zero.  Two new
+  scheduler tests cover it.
+
 ## v0.3.4 — 2026-12-14
 
 MySQL storage from the command line, and install instructions.

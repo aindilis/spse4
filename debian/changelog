@@ -1,3 +1,11 @@
+spse4 (0.3.5) unstable; urgency=medium
+
+  * Scheduler: duration = distribution(pert, [O,M,P]) (seconds) now counts
+    as its PERT mean (O + 4M + P) / 6 for earliest start, latest finish,
+    slack and the critical path.  It counted as zero before.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Tue, 15 Dec 2026 07:40:00 -0500
+
 spse4 (0.3.4) unstable; urgency=medium
 
   * spse4-server --mysql=DSN keeps microtheories and tasks in MySQL/MariaDB

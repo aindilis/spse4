@@ -97,6 +97,25 @@ test(critical_path_picks_longer, [setup(setup_clean)]) :-
     critical_path(proj, t3, Path),
     Path = [t2, t3].
 
+test(pert_duration_uses_mean, [setup(setup_clean)]) :-
+    % PERT (1h, 2h, 9h): mean = (3600 + 4*7200 + 32400) / 6 = 10800
+    task_create(proj, t1, [earliest_start=0,
+                           duration=distribution(pert, [3600, 7200, 32400])]),
+    task_create(proj, t2, [duration=hours(1)]),
+    edge_assert(proj, t2, depends, t1, []),
+    task_earliest_start(proj, t2, E),
+    E =:= 10800.
+
+test(critical_path_with_pert, [setup(setup_clean)]) :-
+    % t1 PERT mean 3h beats t2's fixed 2h, so the critical path runs through t1
+    task_create(proj, t1, [duration=distribution(pert, [3600, 7200, 32400])]),
+    task_create(proj, t2, [duration=hours(2)]),
+    task_create(proj, t3, [duration=hours(1)]),
+    edge_assert(proj, t3, depends, t1, []),
+    edge_assert(proj, t3, depends, t2, []),
+    critical_path(proj, t3, Path),
+    Path = [t1, t3].
+
 % ---------------------------------------------------------------------
 % Batch schedule
 % ---------------------------------------------------------------------
