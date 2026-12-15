@@ -175,12 +175,11 @@ graph rendered, with the critical path to "submit autopackager to FRKCSA project
 - `docs/USING.md` — microtheories, tasks, durations and PERT, the critical
   path, the browser client, seed files.
 - `docs/spse4-server.1` — the man page (`man spse4-server` once installed).
-- `docs/spse4.pdf` — full system description and design rationale (13 pages).
-- `docs/spse4.tex` — LaTeX source.
-- `docs/spse4.org` — Org-mode source (the canonical source; LaTeX is exported
-  from this).
-- `docs/build.sh` — builds the PDF (`./build.sh` for direct pdflatex, or
-  `./build.sh --via-org` to round-trip through Emacs Org export).
+- `docs/spse4.pdf` — system description for v0.3 (design, components, a
+  worked example, limitations, roadmap).
+- `docs/spse4.tex`, `docs/spse4.bib` — LaTeX source and references;
+  `docs/build.sh` builds the PDF.
+- The v0.1 description (April–May 2026) is in the git history.
 - `CHANGES.md` — changelog for every release.
 
 ---

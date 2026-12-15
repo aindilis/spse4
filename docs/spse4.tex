@@ -1,13 +1,11 @@
 \documentclass[11pt,letterpaper]{article}
 
 % ==========================================================================
-% SPSE4 v0.1 -- System Description and Design Rationale
-% Andrew Dougherty, FRDCSA / FRKCSA Project, April 2026
+% SPSE4 v0.3 -- System Description
+% Andrew Dougherty, FRDCSA Project, December 2026
 %
-% This LaTeX source is hand-authored to match the master Org-mode document
-% (spse4.org) exactly.  If you edit the Org file, regenerate the PDF either
-% by running the supplied build.sh (which uses this .tex as the master for
-% typesetting) or by hand-updating this file.
+% This .tex file is the master source; build with docs/build.sh.
+% The v0.1 description (April/May 2026) is in git history.
 % ==========================================================================
 
 \usepackage[margin=1in]{geometry}
@@ -55,8 +53,8 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\lhead{\small SPSE4 v0.1}
-\rhead{\small FRDCSA / FRKCSA}
+\lhead{\small SPSE4 v0.3}
+\rhead{\small FRDCSA}
 \cfoot{\thepage}
 \renewcommand{\headrulewidth}{0.2pt}
 
@@ -64,42 +62,39 @@
 \setlength{\parindent}{0pt}
 
 \title{\textbf{SPSE4: A Multi-Relation Graph-Based Planning-Domain Editor for SWI-Prolog}\\
-       \large System Description and Design Rationale for v0.1}
+       \large System Description for v0.3: Persistent Storage, a Collaboration\\
+       Server, and Scheduling of the Remaining Work}
 \author{Andrew Dougherty\\
-        \small FRDCSA / FRKCSA Project\\
+        \small FRDCSA Project\\
         \small \texttt{552578+aindilis@users.noreply.github.com}}
-\date{May 2, 2026}
+\date{December 15, 2026}
 
 \begin{document}
 \maketitle
 \thispagestyle{fancy}
 
 \begin{abstract}
-\noindent SPSE4 is a multi-relation graph-based planning-domain editor for
-SWI-Prolog, implemented as five composable Prolog packs totaling
-approximately 3,900 lines with 79 unit tests. It succeeds SPSE2 (2011,
-Perl/Tk) and SPSE2-Formalog (SWI-Prolog bridge) by consolidating the task
-ontology, temporal reasoning, planning-language I/O, scheduling, and
-reactive execution into a single process with a single data model, rooted in
-microtheories rather than Perl UniLang round-trips. The system integrates
-Allen's interval algebra with CLP(FD) for schedule feasibility, persistent
-microtheories with per-context access control and audit, a full PDDL/HDDL
-parser and emitter with a planner-capability match function, and a
-real-datetime scheduler with critical-path analysis and broadcast-based
-reactive triggers. This report describes the v0.1 architecture, the
-pack-by-pack decomposition, the key design decisions with their rationale,
-a worked end-to-end example driving the FRDCSA autopackager's priority
-queue, and the roadmap to v0.2.
+\noindent SPSE4 is a task-graph editor and scheduler for SWI-Prolog. Tasks
+and typed relations between them live in microtheories; a scheduler
+answers when tasks can start, how much slack they have, and which chain
+of dependencies decides when a goal can be reached; and an HTTP server
+with a browser client lets several users view and edit the same graphs.
+Version 0.3 consists of six Prolog packs (about 4,200 lines) and a
+JavaScript client (about 2,800 lines), covered by 135 unit tests. Since
+the v0.1 report it has gained a collaboration server with per-microtheory
+access control and change events, a Cytoscape.js browser client, durable
+storage in MySQL or MariaDB through the separately packaged
+\texttt{prolog-mysql-store}, PERT three-point duration estimates, a
+critical path computed over the work that remains, and Debian packages
+with a database setup command. This report describes the design, each
+component, a worked example, and the current limits.
 \end{abstract}
 
 \begin{center}
 \fbox{\parbox{0.92\linewidth}{\centering\small
-\textbf{Draft.}\ This document is a working draft under active revision.
-Technical descriptions reflect the v0.1 codebase as of the date above, but
-prose, citations, and architectural framing may contain inaccuracies and
-are subject to change. Please consult the GitHub repository at
-\url{https://github.com/aindilis/spse4} for the current source and the
-latest revision of this document. Feedback is welcome.
+\textbf{Draft.}\ This document describes the code as of v0.3.8 and may be
+revised. The current source and the latest revision are at
+\url{https://github.com/aindilis/spse4}. Feedback is welcome.
 }}
 \end{center}
 \vspace{0.5em}
@@ -111,775 +106,529 @@ latest revision of this document. Feedback is welcome.
 \section{Introduction}
 % ==========================================================================
 
-The Shared Priority System Editor v2 (SPSE2) was described in the 2011
-FRDCSA technical report \emph{Temporal Planning and Inferencing for
-Personal Task Management with SPSE2} \citep{spse2-2011}. Its
-architecture tied together a Perl/Tk GUI, the FRDCSA UniLang messaging
-layer, the FreeKBS2 knowledge-base server, the Verber PDDL translator,
-and the LPG-TD planner. A companion module, SPSE2-Formalog, bridged
-portions of that world to SWI-Prolog so that knowledge-engineering and
-inference could happen where the Prolog infrastructure already was.
+The Shared Priority System Editor v2 (SPSE2) was described in a 2011 FRDCSA
+technical report \citep{spse2-2011}. It combined a Perl/Tk graph editor,
+the FRDCSA messaging layer, the FreeKBS2 knowledge-base server, a PDDL
+translator and the LPG-TD planner. Its data model---goals as nodes, typed
+binary relations as edges, everything scoped to a context---proved durable;
+the machinery around it, with several processes and round trips between
+Perl and Prolog, proved fragile.
 
-Over fifteen years of use, two things became clear. First, the round-trip
-architecture---Perl emitting UniLang messages to a FreeKBS2 image, Prolog
-pulling facts by \emph{kquery} and flattening them into \texttt{holds/2},
-Verber translating back out to PDDL, and a planner returning a plan that got
-re-read into the GUI---was a source of both latency and fragility. Second,
-the core data model (typed goals, typed binary edges, per-context
-assertion) was sound and worth preserving. What needed rebuilding was the
-infrastructure around it, not the ontology.
+SPSE4 keeps the data model and rebuilds the rest in SWI-Prolog
+\citep{wielemaker-swipl-2012} as a set of packs that can each be used on
+their own. The v0.1 report \citep{spse4-techreport-2026} covered the five
+foundation and core packs. This report covers v0.3, which adds what v0.1
+listed as its roadmap: a collaboration server, a browser client and
+persistent storage, plus PERT durations and a scheduler that looks only at
+the work still to be done.
 
-SPSE4 is that rebuild. It is not a port of SPSE2 to Prolog; it is a
-first-principles redesign of a planning-domain editor as a set of
-composable Prolog packs, any of which can be used standalone. The
-target audience is threefold: (1) the author's own daily planning and
-scheduling needs via the Free Life Planner (FLP); (2) the FRDCSA
-\citep{frdcsa-project} subsystem ecosystem, including the
-autopackager's work queue; and (3) the wider SWI-Prolog and
-AI-planning communities, for whom \texttt{pack-allen},
-\texttt{pack-mt-store}, and \texttt{pack-pddl} solve problems with no
-other clean SWI-Prolog solutions.
+\paragraph{Context.} SPSE4 is the project-graph layer of the Free Life
+Planner (FLP), part of the FRDCSA project \citep{frdcsa-project}: it holds
+\emph{what} work exists, how it depends on other work, how long it is
+expected to take, and who leads it. Deciding \emph{when} to do it alongside
+other commitments, and walking a person through it, belong to a temporal
+planner and an execution monitor that are under development and outside the
+scope of this report. Several v0.3 features exist to serve such consumers:
+the list of ready tasks, durations stated as estimates, a critical path
+over the remaining work, change events, and a REST interface.
 
-This v0.1 release ships the five foundational packs plus a live
-demonstration seeded with the autopackager's actual priority queue. It does
-not ship the collaboration server, the browser client, or the Emacs mode;
-those belong to v0.2, which is sketched in Section~\ref{sec:roadmap}.
-
-% ==========================================================================
-\section{Background: What SPSE2 Was, and What Needed Rebuilding}
-% ==========================================================================
-
-The SPSE2 technical report was prepared as a submission to the ICAPS
-2011 Workshop on Scheduling and Planning Applications but was not
-accepted for publication; it has remained available as a project
-document on the FRDCSA website. It describes a system with three
-conceptually separate layers entangled through the FRDCSA middleware:
-
-\begin{enumerate}
-\item An \emph{ontology} of goals as graph nodes, with unary predicates
-  marking status (\texttt{complete}, \texttt{cancelled}, \texttt{deleted},
-  \texttt{showstopper}, \texttt{ridiculous}, \texttt{obsoleted},
-  \texttt{rejected}, \texttt{skipped}) and binary predicates marking
-  structural relations (\texttt{depends}, \texttt{provides}, \texttt{eases},
-  \texttt{prefer}). Per-goal metadata included \texttt{has-NL}
-  (natural-language label), \texttt{has-source}, \texttt{asserter},
-  \texttt{start-date}/\texttt{end-date}, \texttt{costs}, \texttt{earns},
-  \texttt{severity}, \texttt{event-duration}, \texttt{has-formalization},
-  \texttt{has-parent}, \texttt{involves}, \texttt{ethicality-concern}, and
-  \texttt{hard-time-constraints}.
-
-\item A \emph{PDDL bridge}: SPSE2 $\to$ Verber $\to$ PDDL $\to$ LPG-TD $\to$
-  plan, with calendar events (ICS, Google Calendar) translated into PDDL
-  2.2 timed initial literals and a durative \texttt{Complete} action gated
-  by an \texttt{over all ((not has-time-constraints ?e) or possible(?e))}
-  condition.
-
-\item A \emph{context system}: everything lived inside
-  \texttt{holds(Context, Fact)}, with the contexts serving as microtheories
-  in the Cyc sense---per-domain scopes the user could switch between.
-\end{enumerate}
-
-The SPSE2-Formalog layer read contexts via shelling out to the Perl
-\texttt{spse2} binary, pulled facts via \texttt{kquery} into
-\texttt{holds/2} assertions, and exposed accessors like \texttt{goal/1},
-\texttt{depends/2}, \texttt{has-NL/2} that flattened the context prefix \citep{guha-lenat-cyc-1990}.
-The actual planning, GUI, and calendar logic remained in Perl/Tk and Emacs
-Lisp.
-
-Three properties of that architecture motivated the rebuild:
-
+\paragraph{Contributions of v0.3.}
 \begin{itemize}
-\item \emph{No persistence beyond the Perl image.} The goal graph lived in
-  a running Perl process's memory, re-asserted from dumps on startup.
-  Concurrent access was impossible; the image was the bottleneck.
-\item \emph{Scheduling round-trips had to go through PDDL.} Even simple
-  ``when can this happen given these constraints'' queries involved PDDL
-  generation and an external planner. This made sense in 2011 when
-  Prolog's CLP(FD) was less mature; in 2026 it is unnecessary overhead for
-  common cases.
-\item \emph{The context system was ad-hoc.} \texttt{holds/2} worked, but
-  there was no ACL, no audit trail, and no genuine inheritance in the Cyc
-  \texttt{genlMt} sense.
+\item A storage interface for microtheories with interchangeable backends:
+  in memory, or MySQL/MariaDB through \texttt{prolog-mysql-store}
+  (Section~\ref{sec:storage}).
+\item An HTTP server with PBKDF2-hashed accounts, per-microtheory read and
+  write lists, REST endpoints for tasks and edges, and a change-event feed
+  (Section~\ref{sec:server}).
+\item A single-page browser client that draws a microtheory as a graph and
+  highlights the critical path to a chosen goal (Section~\ref{sec:client}).
+\item PERT estimates as task durations, and scheduling that counts only
+  unfinished work (Section~\ref{sec:scheduler}).
+\item Debian packages for SPSE4 and \texttt{prolog-mysql-store}, a database
+  setup command, man pages and a user guide (Section~\ref{sec:running}).
 \end{itemize}
 
-SPSE4 addresses all three by (1) persisting microtheories through a
-dedicated store pack, (2) providing native CLP(FD)-based scheduling as the
-common case while keeping PDDL emission available for the hard cases, and
-(3) making microtheories first-class objects with owners, visibility,
-inheritance, and audit.
+% ==========================================================================
+\section{Background: SPSE2}
+% ==========================================================================
+
+SPSE2 had three layers, entangled through middleware:
+\begin{enumerate}
+\item An \emph{ontology} of goals as graph nodes. Unary predicates marked
+  status (\texttt{complete}, \texttt{cancelled}, \texttt{deleted},
+  \texttt{showstopper}, \texttt{ridiculous}, \texttt{obsoleted},
+  \texttt{rejected}, \texttt{skipped}); binary predicates marked relations
+  (\texttt{depends}, \texttt{provides}, \texttt{eases}, \texttt{prefer});
+  further predicates carried labels, dates, costs and durations.
+\item A \emph{PDDL bridge} from the graph through a translator to a
+  temporal planner, with calendar events turned into PDDL~2.2 timed
+  initial literals \citep{edelkamp-pddl22-2004}.
+\item A \emph{context system}: all facts lived in
+  \texttt{holds(Context, Fact)}, the contexts serving as per-domain scopes.
+\end{enumerate}
+
+Three properties motivated the rebuild. The graph lived in the memory of
+one Perl process, so concurrent use was impossible. Even simple timing
+questions went through PDDL generation and an external planner. And the
+contexts had no access control, no audit trail and no inheritance.
 
 % ==========================================================================
-\section{Design Rationale: Six Decisions That Shaped v0.1}
+\section{Design Decisions}
 \label{sec:rationale}
 % ==========================================================================
 
-Before the architecture is described, six design decisions taken during the
-v0.1 design session are worth stating explicitly, because they determined
-what v0.1 \emph{is} and what it deliberately \emph{is not}.
+\subsection{Native Prolog throughout}
+The runtime is SWI-Prolog. SPSE2's dump format is supported by an importer,
+not a live bridge, and no Perl is needed.
 
-\subsection{Native Prolog everywhere, no Perl round-trips}
+\subsection{Microtheories as first-class objects}
+SPSE2's \texttt{holds(Context, Fact)} becomes \texttt{ist(Mt, Fact)}, with
+\texttt{genlMt}-style specialization, an owner and visibility per
+microtheory, and an append-only audit log of every assertion and
+retraction. The term and the vocabulary come from Cyc, where microtheories
+were introduced as its implementation of contexts
+\citep{guha-contexts-1991,blair-guha-pratt-1992,guha-lenat-cyc-1990}.
+SPSE4 borrows the idea and the names; it is not Cyc and does not depend
+on it.
 
-The entire SPSE4 runtime is SWI-Prolog. The SPSE2 legacy dump format is
-supported as an \emph{importer}, not as a live bridge. A Perl installation
-is not required to use SPSE4. This decision follows from the consolidation
-argument in \S2: the main pain in SPSE2 was the seams between components,
-and the simplest way to eliminate seams is to eliminate components.
+\subsection{Storage behind an interface}
+In v0.1 the store was in memory with ``persistence hooks''. In v0.3 the
+hooks are a backend interface of sixteen predicates
+(Section~\ref{sec:storage}). The in-memory backend remains the default;
+the MySQL backend makes graphs survive restarts and lets several processes
+share them.
 
-\subsection{Microtheories as first-class, persistent, ACL-aware objects}
+\subsection{CLP(FD)-native scheduling; PDDL as an exporter}
+Allen's interval relations \citep{allen-1983} are implemented over CLP(FD)
+\citep{triska-clpfd-2012}, so common timing questions are answered without
+leaving Prolog. PDDL is parsed and emitted for the cases where a domain
+should go to an external planner \citep{fox-long-pddl21-2003}.
 
-The \texttt{holds(Context, Fact)} pattern from SPSE2 is replaced by
-\texttt{ist(Mt, Fact)} in \texttt{pack-mt-store} (naming follows Guha's
-CycL convention \citep{guha-lenat-cyc-1990}), with \texttt{genlMt(Sub, Super)} for inheritance,
-per-microtheory owner and visibility, and an append-only audit log of every
-assertion and retraction. This is strictly more structure than SPSE2
-provided, but the extra machinery is what enables the collaboration server
-planned for v0.2: you cannot broadcast diffs safely without knowing who
-asserted what, when, under whose authority.
+\subsection{Durations are estimates; schedule what remains}
+A duration is the task's own work, never its dependencies, and it may be
+given as a PERT three-point estimate. Finished tasks count zero, so
+earliest starts, slack and the critical path always describe what is left
+to do rather than the plan as first written.
 
-\subsection{Scheduling is CLP(FD)-native; PDDL is an exporter}
+\subsection{Local by default}
+The server listens on the loopback interface unless told otherwise, and
+HTTP basic authentication is used only on that interface or behind TLS or
+a VPN. The database setup instructions make the same choice for MariaDB.
 
-Allen's thirteen interval relations \citep{allen-1983} are implemented directly over CLP(FD)
-\citep{triska-clpfd-2012} finite-domain variables in \texttt{pack-allen}. Common scheduling
-questions---``is this set of relations consistent?'', ``find concrete
-start/end times for these intervals''---are answered by the constraint
-solver without any PDDL round trip. \texttt{pack-pddl} emits (and parses)
-PDDL when the user explicitly wants to hand a domain and problem to an
-external planner, but this is never on the critical path for daily use.
-
-\subsection{Native Prolog behavior-tree executor, not BT.CPP}
-
-The reactive execution layer in v0.2 will be a native Prolog behavior-tree
-interpreter, not a binding to BT.CPP. Rationale: the FLP use case is
-cognitive-prosthetic task execution, not robotics; BT.CPP's runtime
-properties (real-time guarantees, C++ callable leaves) are not needed, and
-embedding Prolog into a BT.CPP tick loop is architecturally awkward. If a
-robotics use case ever emerges, BT.CPP XML is a one-way exporter
-target---no runtime dependency on the other direction.
-
-\subsection{CycL is emitted as text, not called live}
-
-There is no live SWI-Prolog $\leftrightarrow$ Cyc client in v0.1.
-\texttt{pack-spse4-core} emits \texttt{.cycl} files using the vocabulary
-from the SPSE2 Logical Operators work (\texttt{\#\$isa},
-\texttt{\#\$SPSE2Mt}, \texttt{(am '(\ldots) Mt)} syntax). When a working
-Prolog-to-Cyc bridge exists (Doug Miles's PrologCyc or another
-collaborator's reimplementation), it can consume these files. The system
-builds against a stable text format and does not depend on a live Cyc
-image.
-
-\subsection{Each pack is standalone-useful}
-
-The five packs are designed so that each one is worth installing by itself.
-\texttt{pack-allen} is a complete Allen interval algebra implementation
-for anyone doing temporal reasoning in SWI-Prolog; \texttt{pack-mt-store}
-is a persistent microtheory store for anyone doing KR; \texttt{pack-pddl}
-is a PDDL parser and emitter for anyone working with AI planners. The
-SPSE4-specific packs sit on top of these, but the foundation packs do not
-know or care about SPSE4. This increases the blast radius of bug reports
-(anyone using \texttt{pack-pddl} may find bugs in it, which benefits
-SPSE4) and opens a straightforward contribution path for the wider
-community.
+\subsection{Each pack is useful on its own}
+\texttt{pack-allen}, \texttt{pack-mt-store} and \texttt{pack-pddl} know
+nothing about SPSE4 and can be installed alone; the SPSE4-specific packs
+build on them.
 
 % ==========================================================================
-\section{Architecture Overview}
+\section{Architecture}
 \label{sec:arch}
 % ==========================================================================
 
-The v0.1 architecture is a three-layer dependency graph:
-
 \begin{center}
 \begin{tabular}{@{}l@{}}
-\texttt{pack-spse4-scheduler} \quad (datetimes, critical path, reactive triggers)\\
-\quad $\downarrow$ depends on $\downarrow$\\
+\texttt{spse4-web} \quad (browser client: graph, editing, critical path)\\
+\quad $\downarrow$ HTTP: REST, projection, events $\downarrow$\\
+\texttt{pack-spse4-server} \quad (accounts, ACL, endpoints, change events)\\
+\quad $\downarrow$\\
+\texttt{pack-spse4-scheduler} \quad (start times, slack, critical path, triggers)\\
+\quad $\downarrow$\\
 \texttt{pack-spse4-core} \quad (task ontology, edges, projections, SPSE2 import)\\
-\quad $\downarrow$ depends on $\downarrow$\\
+\quad $\downarrow$\\
 \texttt{pack-mt-store} \quad \texttt{pack-allen} \quad \texttt{pack-pddl}\\
+\quad $\downarrow$ (optional)\\
+\texttt{prolog-mysql-store} $\to$ ODBC $\to$ MySQL/MariaDB\\
 \end{tabular}
 \end{center}
-
-\begin{itemize}
-\item The \emph{foundation layer} (\texttt{pack-allen},
-  \texttt{pack-mt-store}, \texttt{pack-pddl}) has no SPSE4-specific
-  dependencies. Each pack is independently installable and useful to the
-  wider community.
-\item The \emph{core layer} (\texttt{pack-spse4-core}) defines the task
-  ontology and depends on \texttt{pack-mt-store} (for microtheory storage)
-  and \texttt{pack-allen} (for temporal relations on task intervals). It
-  also contains the SPSE2 legacy importer and the projection queries that
-  filter the graph by relation kind, status, or microtheory membership.
-\item The \emph{scheduler layer} (\texttt{pack-spse4-scheduler}) adds
-  real-datetime scheduling, critical-path analysis, and broadcast-based
-  reactive triggers, depending on \texttt{pack-spse4-core} and
-  \texttt{pack-allen}.
-\end{itemize}
-
-All packs follow the Prolog coding conventions of \citet{covington-style-2012}
-and \citet{bratko-2011}: \texttt{:- module/2} on every file, PlDoc docstrings
-on every exported predicate, PlUnit test files colocated in \texttt{t/},
-strings for all user-visible text, and atoms for identifiers and enumerated
-values. These conventions are also consistent with the broader SWI-Prolog
-ecosystem \citep{wielemaker-swipl-2012}.
-
-% ==========================================================================
-\section{The Five Packs}
-\label{sec:packs}
-% ==========================================================================
-
-\subsection{\texttt{pack-allen}: Allen Interval Algebra + CLP(FD) Scheduler}
-\label{sec:allen}
-
-Approximately 200 lines, 9 tests. Implements the thirteen primitive binary
-relations between closed intervals on a linear timeline \citep{allen-1983}: \texttt{before},
-\texttt{meets}, \texttt{overlaps}, \texttt{starts}, \texttt{during},
-\texttt{finishes}, \texttt{equals}, and their inverses \texttt{after},
-\texttt{met\_by}, \texttt{overlapped\_by}, \texttt{started\_by},
-\texttt{contains}, \texttt{finished\_by}.
-
-The module exports:
-
-\begin{itemize}
-\item \texttt{allen\_relation/1}, \texttt{allen\_inverse/2},
-  \texttt{allen\_compose/3}---the qualitative layer: relation enumeration,
-  inverse lookup, and the composition table (what relation holds between
-  A and C, given A/B and B/C).
-\item \texttt{interval/3}, \texttt{constrain\_interval/3}---interval
-  declaration with CLP(FD) start and end variables, and constraint posting
-  by qualitative relation.
-\item \texttt{schedule/3}---given a list of intervals and a list of
-  qualitative constraints, find concrete integer start/end times
-  satisfying all constraints.
-\item \texttt{relation\_implies/2}---strict-to-loose reasoning (e.g.\
-  \texttt{starts} implies ``not after'').
-\end{itemize}
-
-A typical call:
-
-\begin{lstlisting}
-?- schedule([a, b, c],
-            [ constraint(a, before, b),
-              constraint(b, overlaps, c) ],
-            Solution).
-\end{lstlisting}
-
-returns concrete integer timelines for \texttt{a}, \texttt{b}, \texttt{c}
-that respect both constraints, or fails if the constraint set is
-inconsistent. The \texttt{schedule/3} predicate is the bridge between
-qualitative Allen reasoning and concrete integer timelines;
-\texttt{pack-spse4-scheduler} layers real datetime arithmetic on top by
-treating the integers as Unix-epoch seconds.
-
-\textbf{Why this matters standalone.} There is no other clean
-Allen-algebra implementation for SWI-Prolog. The composition table alone
-is a reusable contribution; wiring it to CLP(FD) makes it directly useful
-for scheduling.
-
-\subsection{\texttt{pack-mt-store}: Persistent Microtheory Store}
-\label{sec:mt}
-
-Approximately 300 lines, 10 tests. Implements a microtheory store with
-\texttt{ist(Mt, Fact)}, \texttt{genlMt(Sub, Super)},
-\texttt{specialization/2}, per-microtheory owner and visibility metadata,
-and an append-only audit log. The name and vocabulary follow the CycL
-conventions of \citet{guha-lenat-cyc-1990} so the code reads naturally to
-anyone familiar with Cyc.
-
-Core predicates: \texttt{mt\_create/2} (create a microtheory with owner
-and visibility options); \texttt{mt\_specialize/2} (declare a
-\texttt{genlMt} relation, i.e.\ inheritance); \texttt{mt\_assert/2},
-\texttt{mt\_retract/2} (assertion and retraction, audit-logged);
-\texttt{ist/2} (query facts local to a microtheory);
-\texttt{ist\_inherited/2} (query facts visible through the
-\texttt{genlMt} lattice); and \texttt{mt\_audit/2} (stream the audit log
-for a microtheory).
-
-Example:
-
-\begin{lstlisting}
-?- mt_create(general_kb, [owner=andrew, visibility=public]).
-?- mt_create(medical_kb, [owner=andrew]).
-?- mt_specialize(medical_kb, general_kb).
-?- mt_assert(general_kb, organism(andrew, human)).
-?- mt_assert(medical_kb, takes(andrew, vitaminD)).
-?- ist_inherited(medical_kb, Fact).
-Fact = takes(andrew, vitaminD) ;
-Fact = organism(andrew, human).
-\end{lstlisting}
-
-Vocabulary mapping:
-
-\begin{center}
-\begin{tabular}{@{}ll@{}}
-\toprule
-SPSE2 & SPSE4 \texttt{pack-mt-store} \\
-\midrule
-\texttt{holds(Context, Fact)} & \texttt{ist(Context, Fact)} \\
-context inheritance (ad-hoc)  & \texttt{specialization/2}, \texttt{genlMt/2} \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\begin{center}
-\begin{tabular}{@{}ll@{}}
-\toprule
-Cyc & SPSE4 \texttt{pack-mt-store} \\
-\midrule
-\texttt{(ist Mt Fact)}        & \texttt{ist(Mt, Fact)} \\
-\texttt{(genlMt Sub Super)}   & \texttt{genlMt(Sub, Super)} \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-v0.1 stores microtheories in-memory with persistence hooks in place but
-not yet wired; v0.2 will add the MySQL backend via the planned
-\texttt{prolog-mysql-store} integration for true multi-process persistence.
-
-\subsection{\texttt{pack-spse4-core}: Task Ontology and Graph Operations}
-\label{sec:core}
-
-Approximately 450 lines, 13 tests. Defines the core data model of SPSE4:
-a \emph{priority system} is a labelled directed multigraph stored in one
-or more microtheories, with tasks as nodes and typed binary relations as
-edges.
-
-All user-visible text (NL labels, descriptions, notes) is stored as
-\textbf{strings}; internal identifiers, predicate names, relation kinds,
-and enumerated values are \textbf{atoms}. This follows Covington's coding
-conventions.
-
-Task properties:
 
 \begin{center}
 \small
-\begin{tabular}{@{}lp{0.62\linewidth}@{}}
+\begin{tabular}{@{}lrr@{}}
 \toprule
-Key & Value type \\
+Component & Lines & Tests \\
 \midrule
-\texttt{has\_nl}         & string --- natural-language label \\
-\texttt{description}     & string --- longer text \\
-\texttt{task\_kind}      & atom --- \texttt{primitive} $\vert$ \texttt{compound} $\vert$ \texttt{recurring} $\vert$ \texttt{ongoing} $\vert$ \texttt{milestone} \\
-\texttt{overlap\_class}  & atom --- \texttt{exclusive} $\vert$ \texttt{foregroundable} $\vert$ \texttt{backgroundable} $\vert$ \texttt{ambient} $\vert$ \texttt{batched} \\
-\texttt{status}          & atom --- \texttt{open} $\vert$ \texttt{in\_progress} $\vert$ \texttt{completed} $\vert$ \texttt{cancelled} $\vert$ \texttt{deleted} $\vert$ \texttt{skipped} $\vert$ \texttt{obsoleted} $\vert$ \texttt{rejected} $\vert$ \texttt{showstopper} $\vert$ \texttt{ridiculous} $\vert$ \texttt{habitual} \\
-\texttt{duration}        & term --- \texttt{fixed(N)} $\vert$ \texttt{range(Lo,Hi)} $\vert$ \texttt{distribution(K,Ps)} $\vert$ \texttt{effort(Total)} \\
-\texttt{earliest\_start} & datetime term \\
-\texttt{latest\_finish}  & datetime term \\
-\texttt{needs\_resource} & atom --- may repeat \\
-\texttt{costs}, \texttt{earns} & term --- e.g.\ \texttt{dollars(30)} \\
-\texttt{recurrence}      & string --- RFC 5545 RRULE \\
-\texttt{triggers\_when}  & callable goal \\
-\texttt{source}          & arbitrary term (e.g.\ \texttt{spse2(Ctx)} to track provenance) \\
+\texttt{pack-allen}           &   200 &  9 \\
+\texttt{pack-mt-store}        & 1,105 & 23 \\
+\texttt{pack-pddl}            &   578 & 20 \\
+\texttt{pack-spse4-core}      &   562 & 24 \\
+\texttt{pack-spse4-scheduler} &   422 & 20 \\
+\texttt{pack-spse4-server}    & 1,373 & 39 \\
+\midrule
+Prolog packs total            & 4,240 & 135 \\
+\texttt{spse4-web} (JS, HTML, CSS) & 2,799 & --- \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Edges carry an explicit \texttt{relation\_kind} discriminator so the same
-pair of tasks can stand in multiple relations simultaneously:
+The MySQL backend's tests run only when a test database is configured
+(Section~\ref{sec:running}); without one they are skipped. All packs follow
+the coding guidelines of \citet{covington-style-2012}: \texttt{:- module/2}
+on every file, PlDoc on exported predicates, PlUnit tests in \texttt{t/},
+strings for user-visible text and atoms for identifiers.
 
+% ==========================================================================
+\section{Components}
+\label{sec:packs}
+% ==========================================================================
+
+\subsection{\texttt{pack-mt-store}: microtheories and storage backends}
+\label{sec:storage}
+
+The store offers \texttt{mt\_create/2}, \texttt{mt\_exists/1},
+\texttt{mt\_list/1}, \texttt{mt\_assert/2,3}, \texttt{mt\_retract/2,3},
+\texttt{ist/2}, \texttt{ist\_inherited/2}, \texttt{mt\_specialize/2},
+properties and read checks per microtheory, and \texttt{mt\_audit/2} and
+\texttt{mt\_audit\_since/3} for the audit log.
+
+\begin{lstlisting}
+?- mt_create(general_kb, [owner=alice, visibility=public]).
+?- mt_create(software_kb, [owner=alice]).
+?- mt_specialize(software_kb, general_kb).
+?- mt_assert(general_kb, language(prolog)).
+?- mt_assert(software_kb, implemented_in(spse4, prolog)).
+?- ist_inherited(software_kb, Fact).
+Fact = implemented_in(spse4, prolog) ;
+Fact = language(prolog).
+\end{lstlisting}
+
+All operations go through whichever backend is registered with
+\texttt{backend\_register/1}. A backend implements sixteen predicates
+(initialise and shut down; create, test and list microtheories; assert,
+retract and query facts; specialization; properties; the audit log).
+Two backends ship:
 \begin{itemize}
-\item \texttt{depends}---A must complete before B can start (causal prerequisite)
-\item \texttt{provides}, \texttt{eases}, \texttt{prefer}---the SPSE2 relations, preserved
-\item \texttt{attacks}, \texttt{supports}---argumentation relations for contingent-plan reasoning
-\item \texttt{subsumes}---HTN-style abstraction
-\item \texttt{temporal/Allen-relation}---qualitative temporal constraints
+\item \texttt{mt\_store\_memory}, the default, using the Prolog database.
+\item \texttt{mt\_store\_mysql}, which keeps everything in MySQL or
+  MariaDB through \texttt{prolog-mysql-store}, connecting by an ODBC data
+  source name. SPSE4 adds five tables (microtheory registry,
+  properties, specialization, access control and audit log) to the
+  store's own schema.
 \end{itemize}
 
-Graph projection is composable. The projection predicate takes a filter
-expression built from \texttt{kind/1}, \texttt{status/1},
-\texttt{in\_mt/1}, \texttt{and/2}, \texttt{or/2}, \texttt{not/1}, and
-returns the induced subgraph:
+\texttt{prolog-mysql-store} is a separate Debian package and has no
+dependency on SPSE4. It stores arbitrary Prolog terms, including nested
+terms, lists and terms with variables, per named context, with argument
+indexing and an in-memory cache. Its \texttt{prolog-mysql-store-setup}
+command creates a database and user with a generated password, loads the
+schema into an empty database, writes the ODBC data source to the user's
+\texttt{\textasciitilde/.odbc.ini} (mode 600) and tests the connection.
 
-\begin{lstlisting}
-% Project the dependency subgraph of medical_kb,
-% excluding completed tasks:
-?- project_graph(medical_kb,
-                 and(kind(depends), not(status(completed))),
-                 proj(Nodes, Edges)).
-\end{lstlisting}
+\subsection{\texttt{pack-spse4-core}: tasks, edges and projections}
+\label{sec:core}
 
-The SPSE2 legacy importer reads \texttt{holds/2} dumps and maps them to
-the new ontology:
+A priority system is a labelled directed multigraph stored in one or more
+microtheories: tasks are nodes and typed binary relations are edges.
 
-\begin{lstlisting}
-?- import_spse2_file('~/spse2-dumps/pse.holds', legacy_pse).
-\end{lstlisting}
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.66\linewidth}@{}}
+\toprule
+Property & Values \\
+\midrule
+\texttt{has\_nl}         & string: the task's text \\
+\texttt{status}          & \texttt{open}, \texttt{in\_progress}, \texttt{completed}, \texttt{cancelled}, \texttt{deleted}, \texttt{skipped}, \texttt{obsoleted}, \texttt{rejected}, \texttt{showstopper}, \texttt{ridiculous}, \texttt{habitual} \\
+\texttt{task\_kind}      & \texttt{primitive}, \texttt{compound}, \texttt{recurring}, \texttt{ongoing}, \texttt{milestone} \\
+\texttt{duration}        & \texttt{seconds(N)} \ldots\ \texttt{weeks(N)}, \texttt{fixed(S)}, \texttt{range(Lo,Hi)}, \texttt{effort(N)}, \texttt{distribution(pert,[O,M,P])} \\
+\texttt{earliest\_start}, \texttt{latest\_finish} & datetime terms \\
+\texttt{overlap\_class}, \texttt{needs\_resource}, \texttt{costs}, \texttt{earns}, \texttt{recurrence}, \texttt{triggers\_when}, \texttt{source} & as in v0.1 \\
+other keys & stored as given (e.g.\ \texttt{lead} for who does a step) \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-The importer translates \texttt{holds(Ctx, goal('entry-fn'(P,I)))} to a
-task, \texttt{holds(Ctx, 'has-NL'(\ldots, NL))} to the \texttt{has\_nl}
-string, \texttt{holds(Ctx, depends(A,B))} to an \texttt{edge(A, depends,
-B)}, \texttt{holds(Ctx, complete(\ldots))} to \texttt{status=completed},
-and the other SPSE2 statuses, \texttt{costs}, \texttt{earns}, etc.\
-analogously.
+Edges carry a relation kind, so two tasks can stand in several relations
+at once: \texttt{depends} (the one the scheduler uses), the SPSE2 relations
+\texttt{provides}, \texttt{eases} and \texttt{prefer}, the argumentation
+relations \texttt{attacks} and \texttt{supports}, \texttt{subsumes} for
+abstraction, and Allen relations. Composable projections
+(\texttt{kind/1}, \texttt{status/1}, \texttt{in\_mt/1}, \texttt{and/2},
+\texttt{or/2}, \texttt{not/1}) return induced subgraphs;
+\texttt{task\_ready/2} lists unfinished tasks whose dependencies are all
+done; \texttt{task\_blockers/3} names what a task still waits on.
 
-\subsection{\texttt{pack-pddl}: PDDL/HDDL Parser and Emitter}
-\label{sec:pddl}
-
-Approximately 560 lines, 20 tests. A full DCG-based parser and emitter for
-PDDL 1.2, 2.1 \citep{fox-long-pddl21-2003}, 2.2 \citep{edelkamp-pddl22-2004},
-3.0, 3.1, and HDDL, together with a
-planner-capability table and a \texttt{required\_features/2} utility that
-inspects a parsed domain for the PDDL features it uses.
-
-Key predicates: \texttt{parse\_pddl/2} (parse a PDDL file into a structured
-Prolog term); \texttt{emit\_pddl/2} (emit a structured term as PDDL text);
-\texttt{required\_features/2} (inspect a parsed domain, return the set of
-PDDL features it uses, such as \texttt{:typing},
-\texttt{:durative-actions}, \texttt{:timed-initial-literals});
-\texttt{eligible\_planners/2} (given a feature set, return planners capable
-of handling it, from the capability table).
-
-The round-trip property \emph{parse $\circ$ emit $\circ$ parse $\equiv$
-parse} is verified by a dedicated test. The planner table covers the
-common temporal and HTN planners and is data-driven---adding a new planner
-is a single \texttt{planner\_capability/2} fact.
-
-\textbf{Why this matters standalone.} No other SWI-Prolog pack provides a
-complete PDDL parser across the language versions. The feature-detection
-utility is particularly useful for the autopackager's workflow of deciding
-which planner to hand a given domain to.
-
-\subsection{\texttt{pack-spse4-scheduler}: Real-Datetime Scheduling and Reactive Triggers}
+\subsection{\texttt{pack-spse4-scheduler}: timing over the remaining work}
 \label{sec:scheduler}
 
-Approximately 450 lines, 15 tests. Extends \texttt{pack-allen}'s
-integer-timeline scheduler to real calendar time, adds deadline propagation
-and critical-path analysis, and wires \texttt{when/2}-driven reactive
-triggers that fire when a task's dependencies become satisfied.
+The scheduler provides \texttt{task\_earliest\_start/3},
+\texttt{task\_latest\_finish/3}, \texttt{task\_slack/3},
+\texttt{propagate\_deadlines/2} (the PERT backward pass),
+\texttt{critical\_path/3}, \texttt{schedule\_tasks/3}, and
+\texttt{library(broadcast)}-based triggers that fire when a task's
+dependencies are complete.
 
-Real datetimes use SWI-Prolog's built-in \texttt{library(date)} (Unix-epoch
-seconds as the internal representation) with \texttt{format\_time/3} for
-display. No external date library is required; callers who prefer the
-\texttt{julian} pack can still use its values as inputs since any integer
-seconds-since-epoch is accepted.
+\paragraph{PERT estimates.} A duration
+\texttt{distribution(pert, [O, M, P])} gives optimistic, most likely and
+pessimistic times in seconds; the scheduler uses the PERT mean
+$(O + 4M + P)/6$ \citep{malcolm-pert-1959}. Ranges use their upper bound;
+tasks without a duration count as zero.
 
-Core capabilities:
+\paragraph{Remaining work.} Tasks whose status is \texttt{completed},
+\texttt{cancelled}, \texttt{skipped}, \texttt{obsoleted},
+\texttt{rejected} or \texttt{deleted} count zero time, and the critical
+path skips them. All duration lookups go through a single predicate, so
+earliest start, latest finish, slack and the critical path agree.
+
+\paragraph{Critical path.} \texttt{critical\_path(Mt, Goal, Path)} returns
+the chain of unfinished \texttt{depends} predecessors of \texttt{Goal}
+with the largest total duration, in the classical sense of critical-path
+scheduling \citep{kelley-walker-cpm-1959}. Its length is a lower bound on
+the time to the goal; a delay on any task on it delays the goal; tasks off
+it have slack.
+
+\subsection{\texttt{pack-spse4-server}: accounts, ACL and change events}
+\label{sec:server}
+
+The server is built on SWI-Prolog's HTTP libraries and Pengines
+\citep{lager-pengines-2014}. Accounts are added with
+\texttt{spse4\_user\_add/3}, which stores a PBKDF2 hash of the password
+and a list of \texttt{read(Mts)} and \texttt{write(Mts)} grants; in the
+default strict mode, every request is checked against them.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lp{0.66\linewidth}@{}}
+\toprule
+Endpoint & Purpose \\
+\midrule
+\texttt{GET /health}        & version and status \\
+\texttt{GET /projection}    & a microtheory as Cytoscape-ready JSON, optionally narrowed to a goal with its critical path \\
+\texttt{GET /events}        & change events since a given point \\
+\texttt{POST/PATCH/DELETE /tasks} & create, change and delete tasks \\
+\texttt{POST/PATCH/DELETE /edges} & create, change and delete edges \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Remote Prolog queries through Pengines run in SWI-Prolog's sandbox,
+extended only with ACL-checking wrappers around the store's predicates, so
+an authenticated user can reach microtheories only through their grants.
+
+Every change to the store is broadcast as an event (task added, removed or
+changed; edge added, removed or changed) and kept in an event log that
+clients poll, so all open clients converge on the same state. The server
+binds to the loopback interface by default.
+
+\subsection{\texttt{spse4-web}: the browser client}
+\label{sec:client}
+
+A single page using Cytoscape.js \citep{franz-cytoscapejs-2016} with a
+dagre layout. Nodes are coloured by status; hovering shows a task's
+details; clicking opens a side panel where its status and properties can
+be edited and where it can be set as the \emph{goal}. With a goal set, the
+view narrows to tasks connected to it and the critical path is drawn in
+purple. A toggle switches the boxes between task ids and the tasks' full
+text. Single-key shortcuts cover new task, new edge, refresh, centring on
+the selection and the text toggle. The client polls the event feed every
+three seconds. Its JavaScript libraries are bundled with the package
+rather than loaded from a CDN, so it works without network access.
+
+\subsection{\texttt{pack-allen} and \texttt{pack-pddl}}
+
+Unchanged in substance since v0.1. \texttt{pack-allen} implements the
+thirteen Allen relations, their inverses and composition, over CLP(FD)
+intervals. \texttt{pack-pddl} parses and emits PDDL from 1.2 to 3.1 and
+HDDL, detects the features a domain uses, and matches them against a
+table of planner capabilities; a test checks that parse, emit and parse
+again gives the same term.
+
+% ==========================================================================
+\section{Worked Example}
+\label{sec:example}
+% ==========================================================================
+
+\subsection{PERT and the remaining work}
+
+Three tasks: \texttt{t1} with a PERT estimate of 1, 2 and 9 hours,
+\texttt{t2} taking 2 hours, and \texttt{t3} (1 hour) depending on both.
+
+\begin{lstlisting}
+?- task_create(proj, t1, [duration=distribution(pert,[3600,7200,32400])]),
+   task_create(proj, t2, [duration=hours(2)]),
+   task_create(proj, t3, [duration=hours(1)]),
+   edge_assert(proj, t3, depends, t1, []),
+   edge_assert(proj, t3, depends, t2, []),
+   critical_path(proj, t3, Path).
+Path = [t1, t3].
+\end{lstlisting}
+
+\texttt{t1}'s PERT mean is $(1 + 4\cdot2 + 9)/6 = 3$ hours, longer than
+\texttt{t2}'s 2, so the path runs through \texttt{t1}; \texttt{t2} has an
+hour of slack. Once \texttt{t1} is marked \texttt{completed}, it counts
+zero, and the critical path to \texttt{t3} becomes \texttt{[t2, t3]}. Both
+cases are among the scheduler's unit tests.
+
+\subsection{The autopackager demo}
+
+The demo seeds a microtheory with the FRDCSA autopackager's queue of eleven
+packaging tasks, three of them completed and one in progress, and then
+lists the ready tasks, computes the critical path to the queue's final
+milestone, projects a schedule onto calendar dates, reports the blockers
+of a gate task, and fires a trigger when a simulated completion makes a
+task ready. It runs as \texttt{swipl autopackager\_demo.pl}.
+
+\subsection{Persistence across restarts}
+
+The package includes a small seed file that is safe to load more than
+once: it creates each microtheory, task and edge only if it is missing.
+Started with MySQL storage and the seed, the server shows three tasks;
+restarted without the seed, it shows the same three tasks, read back from
+the database.
+
+% ==========================================================================
+\section{Packaging and Running}
+\label{sec:running}
+% ==========================================================================
+
+Both components are Debian packages built with \texttt{dpkg-dev} alone;
+\texttt{spse4} depends on \texttt{prolog-mysql-store}. The database server
+and ODBC driver are suggested rather than required, so an in-memory
+installation needs no database.
+
+\begin{lstlisting}
+# in memory
+spse4-server --load=/usr/share/spse4/pack-spse4-server/examples/smoke_seed.pl
+
+# MySQL/MariaDB: create the database once, then run on it
+prolog-mysql-store-setup --db spse4 --user spse4 --dsn spse4 \
+  --schema /usr/share/spse4/pack-mt-store/sql/spse4_schema.sql \
+  --schema /usr/share/spse4/pack-mt-store/sql/spse4_addon.sql
+spse4-server --mysql=spse4
+
+# tests, from a source checkout (MySQL tests need SPSE4_MYSQL_DSN)
+swipl run_all_tests.pl
+\end{lstlisting}
+
+Without a users file the server makes one account, \texttt{me}, with a
+fresh password and write access to every microtheory, and prints a login
+link containing that password (see the limitations below).
+\texttt{man spse4-server}, \texttt{man prolog-mysql-store-setup},
+\texttt{INSTALL.txt} and \texttt{docs/USING.md} document the rest.
+
+% ==========================================================================
+\section{Limitations}
+% ==========================================================================
 
 \begin{itemize}
-\item \texttt{schedule\_tasks/3}---schedule all tasks in a microtheory
-  respecting asserted temporal relations, durations, earliest\_starts, and
-  latest\_finishes.
-\item \texttt{critical\_path/3}---compute the critical path from ready
-  tasks to a goal task, returning the path along with its length in
+\item \emph{Edges stay inside one microtheory.} A plan that waits on
+  another uses a placeholder milestone task that is marked done by hand.
+\item \emph{No resource levelling.} The critical path assumes parallel
+  branches can run at once; when one person does all the work, total work
+  matters as well.
+\item \emph{Waiting is not modelled as work.} Calendar waits (deliveries,
+  decisions by others) must be expressed through \texttt{earliest\_start}
+  or explicit durations.
+\item \emph{Only the PERT mean is used.} The spread of an estimate does
+  not yet feed into the schedule, so the chance of meeting a date is not
+  computed.
+\item \emph{Polling, not push.} Clients poll the event feed every three
   seconds.
-\item \texttt{propagate\_deadlines/2}---given a \texttt{latest\_finish} on
-  a downstream task and known durations of its upstream dependencies,
-  compute the implicit \texttt{latest\_finish} of the upstream tasks
-  (classical PERT backward pass).
-\item \texttt{task\_earliest\_start/3}, \texttt{task\_latest\_finish/3},
-  \texttt{task\_slack/3}---point-query interface for individual task timing
-  and slack (latest-start minus earliest-start).
-\item \texttt{on\_dependencies\_complete/3}---register a goal that should
-  fire when a given task's dependencies all reach \texttt{status=completed}.
-\item \texttt{trigger\_ready\_tasks/1}---scan a microtheory and broadcast
-  \texttt{ready\_task\_event(Mt, TaskId)} for every task whose dependencies
-  are now satisfied.
+\item \emph{Concurrent edits.} Simultaneous edits to the same task are
+  not reconciled beyond the order in which the server applies them.
+\item \emph{Inheritance without exceptions.} A specialized microtheory
+  inherits every fact of its parents; nothing in it can override an
+  inherited fact. Until that changes, microtheories behave as namespaces
+  with inheritance rather than as contexts in the full Cyc sense.
+\item \emph{Security not yet audited.} Authentication is HTTP basic and
+  should be used on the loopback interface or behind TLS. The convenience
+  login link carries the password in its query string, where it can reach
+  browser history. Most SQL is built by escaping values rather than with
+  prepared statements. None of the storage layer, the Pengines sandbox
+  configuration or the authentication code has had a security review.
 \end{itemize}
 
-The reactive layer uses \texttt{library(broadcast)} rather than
-\texttt{when/2} directly, because \texttt{when/2}'s coroutining semantics
-tie the trigger to a specific query scope; broadcast gives the
-server-authoritative fanout the v0.2 collaboration layer will need (see
-\citet{lager-pengines-2014} for the Pengines transport this enables).
-
 % ==========================================================================
-\section{The Autopackager Demo: An End-to-End Walkthrough}
-\label{sec:demo}
-% ==========================================================================
-
-The demo at \texttt{autopackager\_demo.pl} seeds SPSE4 with eleven tasks
-drawn from the FRDCSA autopackager's actual priority queue---package
-\texttt{eprover}, \texttt{peleus}, \texttt{vampire}, \texttt{acl2},
-\texttt{freekbs2}, submit to frkcsa repos, prepare the FLP public release, and
-several intermediate milestones. It then exercises every major SPSE4
-capability on real data.
-
-\subsection{Seeding the microtheory}
-
-The demo opens by creating a microtheory and asserting eleven tasks with
-their dependencies, durations, statuses, and declared earliest\_starts.
-Three are already \texttt{completed} (\texttt{pkg\_eprover},
-\texttt{pkg\_peleus}, \texttt{pkg\_superlu}), one is \texttt{in\_progress}
-(\texttt{pkg\_vampire}), and the rest are \texttt{open}.
-
-\begin{lstlisting}
-Seeded autopackager microtheory with 11 tasks.
-\end{lstlisting}
-
-\subsection{Identifying ready tasks}
-
-The demo then projects the dependency graph and identifies which tasks
-have all prerequisites satisfied, producing the list of tasks that could
-be started immediately.
-
-\subsection{Critical path to the FLP public release}
-
-\texttt{critical\_path/3} is called with \texttt{pkg\_flp\_public\_release}
-as the goal, and returns the critical path along with its cumulative
-duration. On the seeded data this path runs through \texttt{pkg\_vampire}
-(the current in-progress task), which is the actual bottleneck in the
-real queue.
-
-\subsection{Schedule projection with real dates}
-
-\texttt{schedule\_tasks/3} runs the full CLP(FD) schedule against the
-asserted durations and earliest\_starts. For the tasks with declared start
-dates (\texttt{pkg\_vampire} at April 22, 2026), the scheduler places them
-on their declared dates; for tasks without declared starts, it schedules
-them starting from ``today'' (the demo's run date). Dependencies are
-honored: \texttt{submit\_autopkg\_to\_frkcsa\_repos} is placed after
-\texttt{pkg\_vampire} completes.
-
-Representative output (edited for brevity):
-
-\begin{lstlisting}
-pkg_vampire        : 2026-04-22 -> 2026-04-25  (3 days)
-submit_frkcsa_repos     : 2026-04-25 -> 2026-04-26  (1 day, waits on vampire)
-pkg_acl2           : 2026-04-22 -> 2026-04-24
-pkg_freekbs2       : 2026-04-22 -> 2026-04-23
-pkg_flp_release    : 2026-05-04 -> 2026-05-04  (milestone)
-\end{lstlisting}
-
-\subsection{Readiness gate with blocker identification}
-
-A gate check on \texttt{submit\_autopkg\_to\_frkcsa\_repos} reports:
-
-\begin{lstlisting}
-  pkg_eprover: completed
-  pkg_peleus: completed
-  pkg_vampire: in_progress
-  NOT YET -- 1 blocker(s) outstanding:
-    pkg_vampire (in_progress)
-\end{lstlisting}
-
-The gate not only returns a boolean but names the specific blockers and
-their current statuses---this is the actual information a user needs to
-act on the gate failure.
-
-\subsection{Reactive trigger demonstration}
-
-Finally the demo registers a reactive trigger: ``when
-\texttt{submit\_autopkg\_to\_frkcsa\_repos} becomes ready, announce so.'' The
-trigger registers silently. The demo then simulates \texttt{pkg\_vampire}
-completing (by updating its status to \texttt{completed} and calling
-\texttt{trigger\_ready\_tasks/1}), and the trigger fires automatically
-with the announcement.
-
-\begin{lstlisting}
-Simulating vampire completion:
-  *** AUTOMATIC: all prereqs complete, time to submit! ***
-\end{lstlisting}
-
-\subsection{Why this demo matters}
-
-Every piece of the classical command-and-control
-observe-orient-decide-act loop is represented in this single end-to-end
-run: perception (task status queries), comprehension (dependency graph
-projection), projection (the schedule), decision (gate checks,
-critical-path identification), and action (reactive trigger fires on
-state change). This is real C2 reasoning on real operational data---not a
-toy. It is the first time SPSE4 has done something meaningful with the
-author's actual planning queue, and it validates the architecture: the
-five packs compose cleanly, the demo is $\approx$200 lines of application
-code, and the user-visible behavior is correct on the first full
-end-to-end run.
-
-% ==========================================================================
-\section{Running the System}
-% ==========================================================================
-
-\subsection{Installation}
-
-Install SWI-Prolog $\geq$ 9.0.0. Then either (a) use the five packs as a
-meta-project from the SPSE4 source tree, or (b) install each pack
-individually via \texttt{pack\_install/1} from its GitHub URL (planned for
-v0.2).
-
-Meta-project use:
-
-\begin{lstlisting}
-cd ~/Downloads/spse4
-swipl run_all_tests.pl          # expected: 79 tests green, no warnings
-swipl autopackager_demo.pl      # expected: end-to-end demo output
-\end{lstlisting}
-
-\subsection{Loading individual packs from Prolog}
-
-\begin{lstlisting}
-?- use_module(library(allen)).
-?- use_module(library(mt_store)).
-?- use_module(library(spse4_core)).
-?- use_module(library(pddl)).
-?- use_module(library(spse4_scheduler)).
-\end{lstlisting}
-
-\subsection{Per-pack test suites}
-
-Each pack ships a \texttt{t/*.plt} PlUnit file. Run with:
-
-\begin{lstlisting}
-swipl -g "[t/allen], run_tests" -t halt pack-allen/prolog/allen.pl
-\end{lstlisting}
-
-% ==========================================================================
-\section{Coding Conventions}
-% ==========================================================================
-
-The entire codebase follows a small set of explicit rules, consistent
-across all five packs:
-
-\begin{itemize}
-\item \emph{Covington-Bratko style.} Lowercase-underscore predicate names,
-  \texttt{:- module/2} on every source file, PlDoc docstrings on every
-  exported predicate, PlUnit tests colocated as \texttt{t/<module>.plt}.
-\item \emph{Strings for user-visible text.} Labels, descriptions,
-  natural-language fragments, free-form notes---all SWI strings
-  (\texttt{""} quoted).
-\item \emph{Atoms for identifiers and enums.} Task IDs, relation kinds,
-  status values, microtheory names, predicate names---all Prolog atoms
-  (\texttt{''} or unquoted).
-\item \emph{No side effects outside designated I/O modules.} Predicates
-  that mutate the store are in \texttt{mt\_store} and nowhere else.
-\item \emph{Every exported predicate has both a ground-case test and a
-  variable-binding test.} This catches the most common class of bug (a
-  predicate that works for queries but fails when asked to generate
-  bindings, or vice versa).
-\end{itemize}
-
-These rules came out of the SPSE4 v0.1 session and are recorded here
-because they are the main reason the codebase held together across twelve
-bug-fix iterations without structural refactoring.
-
-% ==========================================================================
-\section{Roadmap to v0.2}
+\section{Roadmap}
 \label{sec:roadmap}
 % ==========================================================================
 
-v0.1 delivers the foundational layer. The next release delivers the
-collaboration layer and two additional reasoning layers.
-
-\subsection{\texttt{pack-spse4-server}: Pengines HTTP/WebSocket Server}
-
-A SWI-Prolog Pengines server with basic authentication, per-microtheory
-access control enforcement, and \texttt{library(broadcast)} fanout so
-clients see diffs in near-real-time. Approximately 300 lines. Endpoints
-follow the standard Pengines API \citep{lager-pengines-2014}
-(\texttt{pengine/create},
-\texttt{pengine/send}, \texttt{pengine/pull\_response},
-\texttt{pengine/destroy}) extended with an SPSE4-specific
-projection-filter endpoint that returns only the nodes and edges visible
-under a given filter expression.
-
-\subsection{\texttt{spse4-web}: Cytoscape.js Client}
-
-A browser client using Cytoscape.js for graph rendering and
-\texttt{pengines.js} for the Prolog connection. The projection UI exposes
-checkboxes for \texttt{relation\_kind}, \texttt{in\_mt}, and
-\texttt{status}; nodes are colored by status and by critical-path
-membership. Approximately 500 lines of JS/HTML, single page, no framework.
-
-\subsection{\texttt{spse4-mode.el}: Emacs Mode}
-
-An Emacs mode using \texttt{pengine.el} (already written) to provide the
-same projection operations from inside Emacs, so SPSE4 becomes directly
-editable from \texttt{org-mode} buffers without leaving the editor.
-
-\subsection{Additional reasoning layers}
-
-Three additional packs are planned for v0.2 or v0.3, each independently
-motivated:
-
+Near term:
 \begin{itemize}
-\item \emph{Native Prolog behavior-tree executor.} Reactive execution of
-  task decompositions, with tick-based evaluation and standard BT control
-  flow (sequence, selector, parallel, decorator). No external runtime
-  dependency.
-\item \emph{Event Calculus layer (RTEC-inspired).} For temporal reasoning
-  beyond Allen intervals, particularly for recurrence and for reasoning
-  about what happened when; \texttt{pack-allen} answers ``what qualitative
-  relation holds'', the Event Calculus layer will answer ``what fluent
-  holds at time $t$''.
-\item \emph{s(CASP) plan justification.} For every scheduled plan, produce
-  a proof tree showing why each scheduling decision was forced; lets the
-  user audit the scheduler's reasoning step-by-step.
+\item A security pass: a threat model stating what is and is not protected
+  under each deployment (loopback, LAN, internet; one user or several);
+  audits of the SQL, the Pengines sandbox and authentication; prepared
+  statements; removing credentials from login URLs; and a recipe for
+  running behind a TLS reverse proxy.
+\item In the client: a list of ready tasks ranked by criticality and
+  slack, a printable view of a microtheory, and on-screen help.
+\item Running the server as a service with fixed accounts.
 \end{itemize}
-
-\subsection{Exports}
-
+Later:
 \begin{itemize}
-\item \emph{CycL text emission.} Already sketched (see \S3.5); v0.2 will
-  finalize the emitter and add a round-trip test using a stable
-  \texttt{.cycl} corpus.
-\item \emph{RDF/Turtle export.} For federation with Koo5's work and for
-  compatibility with external knowledge-graph tooling.
-\item \emph{HTN SHOP-style meta-interpreter.} Task decomposition using the
-  SHOP HTN style, with SPSE4's \texttt{subsumes} edges as the
-  method-precondition source.
-\item \emph{planutils adapter.} A thin adapter for the \texttt{planutils}
-  polyglot-planner backend, so \texttt{emit\_pddl} $\to$ \texttt{planutils}
-  $\to$ parsed plan is a one-liner.
+\item A third storage backend written directly against SQL, with a
+  connection pool, prepared statements, cache invalidation across
+  processes and automatic reconnection. It plugs into the existing
+  interface without changes to the callers.
+\item Change events pushed over WebSockets, with polling as the fallback.
+\item Making the knowledge representation visible in the client: an
+  editor for the specialization lattice that shows local and inherited
+  facts with their provenance, and a timeline on which Allen relations can
+  be asserted and the derived ones are shown apart from the asserted ones.
+\item Default reasoning across the lattice: lifting a general fact into a
+  specialization unless the specialization contradicts it.
+\item Relations across microtheories, wait-time estimates on milestones,
+  and the spread of PERT estimates in scheduling (standard deviation,
+  probability of finishing by a date, Monte Carlo over the graph).
+\item A Model Context Protocol interface so that AI assistants can read
+  graphs and, for granted microtheories, update them, with changes in the
+  audit log; and interfaces for a temporal planner and an execution
+  monitor to read ready tasks and report completed work.
+\item A survey of the SWI-Prolog-specific dependencies, as the first step
+  toward running on other Prolog systems.
+\item An Emacs client, CycL and RDF export, and from the v0.1 list a
+  behaviour-tree executor, an Event Calculus layer and plan justification
+  with s(CASP).
 \end{itemize}
 
 % ==========================================================================
 \section{Discussion}
 % ==========================================================================
 
-Three properties of the v0.1 delivery are worth highlighting explicitly.
+The v0.1 report closed with a list of deferred work; most of that list now
+exists. The data model needed one change for it: durations became
+estimates and the scheduler began to ignore finished work. Both came from
+using SPSE4 on real project graphs, where the critical path computed over
+a partly finished plan pointed at work that was already done.
 
-\textbf{Iteration discipline.} The session produced twelve tarballs
-(v0.1.0 $\to$ v0.1.12). Each tarball fixed exactly one bug, caught with
-one targeted diagnostic, with no structural overshoot. The bugs fell into
-categories that are well-documented SWI-Prolog gotchas---\texttt{assertz}
-copying attribute variables, \texttt{forall/2} undoing CLP(FD) bindings,
-choice-point warnings on tail-recursive helpers---and each fix was local.
-The root cause, in every case, was a subtle semantics mismatch between the
-programmer's model and the actual Prolog semantics; none of the bugs were
-design flaws. This is consistent with the ``tight feedback loop on real
-data'' methodology the FRDCSA project has consistently used.
+The storage interface held up as designed. Moving from memory to MySQL
+required a second backend and a schema, but no change to the core,
+scheduler or server, and the in-memory backend remains the simplest way to
+try SPSE4.
 
-\textbf{Scope discipline.} v0.1 is aggressively scoped. Things
-deliberately deferred include: the collaboration server, the browser
-client, the Event Calculus layer, the s(CASP) justification layer, live
-Cyc integration, and the MySQL backend for \texttt{mt\_store}. Every
-deferral has a stated rationale. This is what allowed v0.1 to ship with
-79 green tests and an end-to-end working demo in a single session.
-
-\textbf{Dogfooding from day one.} The autopackager demo uses the author's
-actual packaging queue, not a toy. This matters for two reasons. First,
-it forces the user-visible ergonomics to be correct---there is no way to
-fake a realistic demo. Second, it means SPSE4 is a working tool for the
-author on the day of the v0.1 release, not a tool waiting for content to
-be useful. The FRDCSA project has consistently prioritized this kind of
-self-hosting (``the Free Life Planner must first plan its own
-development''), and SPSE4 v0.1 meets the bar.
+The term ``microtheory'' promises more than v0.3 delivers. Specialization
+with monotonic inheritance is useful for scoping and access control, but
+what distinguishes contexts from namespaces is that a more specific
+context can depart from a general one. Default reasoning across the
+lattice is therefore more important to the design than its place on the
+roadmap suggests, and until it exists the claim SPSE4 can make is the
+narrower one.
 
 % ==========================================================================
 \section*{Acknowledgments}
 \addcontentsline{toc}{section}{Acknowledgments}
 % ==========================================================================
 
-SPSE4 builds on intellectual lineage from \citet{allen-1983} on
-interval algebra, \citet{guha-lenat-cyc-1990} on microtheories and
-context logic, the PDDL community
-\citep{fox-long-pddl21-2003,edelkamp-pddl22-2004}, and the SWI-Prolog
-core team \citep{wielemaker-swipl-2012}. The 2011 SPSE2 technical
-report provided the ontology. The v0.1 codebase was developed in a
-live pair-programming session between the author and Claude
-(Anthropic, Claude Opus 4.6 and 4.7) on April 22, 2026, with Claude
-producing the majority of the Prolog source and the author providing
-domain knowledge, architectural judgment, and test-failure
-diagnostics. The iteration pattern of ``paste the error, fix one
-thing, re-run'' proved remarkably effective across the twelve
-tarballs.
+SPSE4 builds on work by James F.\ Allen (interval algebra), R.\ V.\ Guha
+and the Cyc project (contexts and microtheories), the PDDL community, the
+authors of PERT and critical-path scheduling, the SWI-Prolog developers,
+and the Cytoscape.js developers. The SPSE2 report supplied the ontology.
+The v0.1 code was written in a pair-programming session between the author
+and Claude (Anthropic; Claude Opus 4.6 and 4.7) in April 2026. The v0.3
+work---packaging, the MySQL integration, PERT and remaining-work
+scheduling, and the documentation---was done the same way with Claude
+Opus 5.5 in December 2026, Claude writing most of the code and the author
+directing the design and running the tests.
 
 % ==========================================================================
 \section*{License}
 \addcontentsline{toc}{section}{License}
 % ==========================================================================
 
-All five packs ship under the GPLv3 License. The project is hosted on
-GitHub under the \texttt{aindilis} organization at
-\url{https://github.com/aindilis/} (repos \texttt{pack-allen},
-\texttt{pack-mt-store}, \texttt{pack-pddl}, \texttt{pack-spse4-core},
-\texttt{pack-spse4-scheduler}, and the \texttt{spse4} umbrella).
+SPSE4 and \texttt{prolog-mysql-store} are released under the GNU General
+Public License, version 3. Source:
+\url{https://github.com/aindilis/spse4} and
+\url{https://github.com/aindilis/prolog-mysql-store}.
 
 \bibliographystyle{plainnat}
 \bibliography{spse4}
+
 \end{document}
