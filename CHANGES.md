@@ -1,5 +1,17 @@
 # SPSE4 — Changelog
 
+## v0.3.9 — 2026-12-16
+
+### Fixed
+
+- **Shortcut keys after picking a microtheory.** The dropdown kept
+  keyboard focus, so a key such as `l` went to its type-ahead and switched
+  to the first microtheory starting with that letter (an empty parent
+  such as `lab_infra`), which looked as if the tasks had vanished. The
+  dropdown now gives up focus after a pick. No data was ever changed.
+- **Empty view message** names the microtheory and explains that a parent
+  microtheory's tasks are in its specializations.
+
 ## v0.3.8 — 2026-12-15
 
 ### Added

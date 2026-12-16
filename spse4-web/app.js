@@ -527,6 +527,19 @@
 
     document.getElementById('empty-hint').style.display =
       (els.nodes.length === 0) ? 'flex' : 'none';
+    if (els.nodes.length === 0) {
+      const t = document.querySelector('#empty-hint .hint-title');
+      const s = document.querySelector('#empty-hint .hint-sub');
+      if (State.mt) {
+        if (t) t.textContent = `No tasks in ${State.mt}`;
+        if (s) s.textContent = (State.statusFilters.size || State.relationFilters.size || State.goalId)
+          ? 'Filters or the goal may be hiding them (Esc clears the goal).'
+          : 'If this is a parent microtheory, its tasks are in the microtheories that specialize it.';
+      } else {
+        if (t) t.textContent = 'No tasks loaded';
+        if (s) s.textContent = 'Pick a microtheory.';
+      }
+    }
 
     // Mark critical-path edges (both endpoints are critical nodes)
     const critSet = new Set(els.nodes.filter(n => n.data.critical).map(n => n.data.id));
@@ -1352,6 +1365,11 @@
       State.selectedId = null;
       State.goalId = null;
       updateGoalChip();
+      // Give up keyboard focus, so the next shortcut key (l, n, e, r, f)
+      // reaches the shortcut handler instead of the dropdown's type-ahead,
+      // which would silently switch to a microtheory starting with that
+      // letter.
+      e.target.blur();
       refresh();
     });
 

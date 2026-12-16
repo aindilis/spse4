@@ -1,3 +1,14 @@
+spse4 (0.3.9) unstable; urgency=medium
+
+  * Web client: after a microtheory is picked, the dropdown gives up
+    keyboard focus.  Before, a shortcut key pressed next (e.g. l) went to
+    the dropdown's type-ahead and switched to the first microtheory
+    starting with that letter, which looked as if the tasks had vanished.
+  * Web client: an empty microtheory now says which one it is and that a
+    parent microtheory's tasks live in its specializations.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Wed, 16 Dec 2026 08:00:00 -0500
+
 spse4 (0.3.8) unstable; urgency=medium
 
   * Add a man page, spse4-server(1).
