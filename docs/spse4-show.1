@@ -1,0 +1,93 @@
+.TH SPSE4-SHOW 1 "December 2026" "spse4 0.3.10" "User Commands"
+.SH NAME
+spse4-show \- print SPSE4 microtheories as Prolog, facts, JSON or text
+.SH SYNOPSIS
+.B spse4-show
+.RB ( \-\-mysql=\fIDSN\fR | \-\-load=\fIFILE\fR ...)
+.RI [ MT ...]
+.RB [ \-\-format=prolog|facts|json|text ]
+.RB [ \-\-status=\fIS1,S2,...\fR ]
+.RB [ \-\-goal=\fITASK\fR ]
+.RB [ \-\-ready ]
+.RB [ \-\-packs=installed ]
+.RB [ \-\-help ]
+.SH DESCRIPTION
+.B spse4-show
+prints the tasks and edges of one or more microtheories.  With no
+.IR MT ,
+it lists the microtheories with their task counts and parents.
+.PP
+It only reads.  It needs no running server and no password: it opens the
+store directly.  Reading MySQL while
+.BR spse4-server (1)
+runs on the same database is safe.
+.SH OPTIONS
+.TP
+.BI \-\-mysql= DSN
+Read from MySQL or MariaDB through the ODBC data source
+.IR DSN ,
+the same one given to
+.BR spse4-server .
+.TP
+.BI \-\-load= FILE
+Read a seed file into memory instead (repeatable).  If it defines
+.BR spse4_seed/0 ,
+that is run.  Cannot be combined with
+.BR \-\-mysql ,
+because running a seed against MySQL would write to it.
+.TP
+.BI \-\-format= F
+.B prolog
+(the default): one term per line, shaped like the calls that create it,
+so the output can be read back with
+.BR read_term/2 :
+.RS
+.nf
+microtheory(Mt, [specializes=Parents, tasks=N]).
+task(Mt, Id, [Key=Value, ...]).          % as task_create/3
+edge(Mt, From, Kind, To, [Key=Value]).   % as edge_assert/5
+.fi
+.RE
+.IP
+.BR facts :
+the stored facts themselves, as
+.BR ist(Mt,\ Fact) .
+.BR json :
+one document,
+.BR {"microtheories":\ [...]} .
+.BR text :
+for reading, with tasks grouped by status.
+.TP
+.BI \-\-status= S1,S2
+Only tasks with these statuses, and the edges between them.  A task with
+no status counts as
+.BR open .
+.TP
+.BI \-\-goal= TASK
+Add the critical path to
+.I TASK
+(finished tasks left out).
+.TP
+.B \-\-ready
+Add the tasks that are ready to start.
+.TP
+.B \-\-packs=installed
+Use pack_install'ed copies of the packs if present, as for
+.BR spse4-server .
+.PP
+Diagnostics go to standard error, so standard output can be redirected to
+a file.
+.SH EXIT STATUS
+0 on success, 1 if a named microtheory does not exist, 2 on a usage or
+connection error.
+.SH EXAMPLES
+.nf
+spse4-show \-\-mysql=spse4
+spse4-show \-\-mysql=spse4 data_diode > data_diode.pl
+spse4-show \-\-mysql=spse4 data_diode \-\-format=text \-\-status=open,in_progress \-\-ready
+spse4-show \-\-mysql=spse4 efs_roadmap \-\-goal=release \-\-format=json
+spse4-show \-\-load=/usr/share/spse4/pack\-spse4\-server/examples/smoke_seed.pl smoke
+.fi
+.SH SEE ALSO
+.BR spse4-server (1),
+/usr/share/doc/spse4/USING.md

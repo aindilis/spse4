@@ -1,0 +1,4 @@
+#!/bin/sh
+# spse4-show -- print SPSE4 microtheories; see tools/spse4_show_cli.pl.
+here=$(dirname "$(readlink -f "$0")")
+exec swipl "$here/../tools/spse4_show_cli.pl" -- "$@"

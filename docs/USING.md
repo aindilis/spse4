@@ -109,6 +109,25 @@ The login link printed at startup contains the password.  Keep it out
 of chats, documents and screenshots; for a screenshot, use a tool that
 captures the page without the address bar.
 
+## Printing from the command line
+
+`spse4-show` prints microtheories without the server or a password. It
+only reads.
+
+```
+spse4-show --mysql=spse4                       # list microtheories
+spse4-show --mysql=spse4 data_diode            # Prolog terms (default)
+spse4-show --mysql=spse4 data_diode --format=text --status=open,in_progress --ready
+spse4-show --mysql=spse4 efs_roadmap --goal=release --format=json
+spse4-show --load=my_seed.pl my_mt             # from a seed file instead
+```
+
+The default output is one term per line, shaped like the calls that
+create the data (`task(Mt, Id, [Key=Value, ...])` as for `task_create/3`,
+`edge(Mt, From, Kind, To, Props)` as for `edge_assert/5`), so it can be
+read back with `read_term/2`. `--format=facts` prints the stored
+`ist(Mt, Fact)` facts instead. See `man spse4-show`.
+
 ## Seed files
 
 A seed file is Prolog source that defines `spse4_seed/0`.  Load it with:

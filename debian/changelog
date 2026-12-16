@@ -1,3 +1,13 @@
+spse4 (0.3.10) unstable; urgency=medium
+
+  * New command spse4-show: print microtheories from MySQL or a seed file,
+    without a running server, as Prolog terms (the default, readable back),
+    stored facts, JSON or text.  Options to filter by status and to add
+    ready tasks and the critical path to a goal.  Read-only.
+  * Man page spse4-show(1); USING.md section.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Wed, 16 Dec 2026 08:30:00 -0500
+
 spse4 (0.3.9) unstable; urgency=medium
 
   * Web client: after a microtheory is picked, the dropdown gives up

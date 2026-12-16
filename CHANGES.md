@@ -1,5 +1,16 @@
 # SPSE4 — Changelog
 
+## v0.3.10 — 2026-12-16
+
+### Added
+
+- **`spse4-show`**: print microtheories from the command line, from
+  MySQL (`--mysql=DSN`) or a seed file (`--load=FILE`), with no running
+  server.  Formats: `prolog` (default; `task/3` and `edge/5` terms shaped
+  like `task_create/3` and `edge_assert/5`, readable back), `facts`
+  (`ist/2`), `json`, `text`.  `--status`, `--ready`, `--goal`.  Never
+  writes to the store.  Man page `spse4-show(1)`.
+
 ## v0.3.9 — 2026-12-16
 
 ### Fixed

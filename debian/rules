@@ -37,13 +37,16 @@ binary-indep: build-indep
 	install -m 644 spse4-web/index.html spse4-web/app.js spse4-web/app.css spse4-web/README.md $(SHARE)/spse4-web/
 	install -m 755 spse4-web/fetch-vendor.sh $(SHARE)/spse4-web/
 	-for f in $(VENDOR); do [ -s spse4-web/vendor/$$f ] && install -m 644 spse4-web/vendor/$$f $(SHARE)/spse4-web/vendor/; done
-	install -m 644 tools/spse4_server_cli.pl autopackager_demo.pl $(SHARE)/tools/
+	install -m 644 tools/spse4_server_cli.pl tools/spse4_show_cli.pl autopackager_demo.pl $(SHARE)/tools/
 	install -m 755 bin/spse4-server $(SHARE)/bin/spse4-server
 	ln -s ../share/$(PKG)/bin/spse4-server $(DEST)/usr/bin/spse4-server
+	install -m 755 bin/spse4-show $(SHARE)/bin/spse4-show
+	ln -s ../share/$(PKG)/bin/spse4-show $(DEST)/usr/bin/spse4-show
 	dpkg-parsechangelog -SVersion > $(SHARE)/VERSION
 	install -m 644 README.md INSTALL.txt CHANGES.md docs/USING.md debian/copyright $(DOC)/
 	install -d $(DEST)/usr/share/man/man1
 	gzip -9n -c docs/spse4-server.1 > $(DEST)/usr/share/man/man1/spse4-server.1.gz
+	gzip -9n -c docs/spse4-show.1 > $(DEST)/usr/share/man/man1/spse4-show.1.gz
 	[ -f docs/spse4.pdf ] && install -m 644 docs/spse4.pdf $(DOC)/ || true
 	gzip -9n -c debian/changelog > $(DOC)/changelog.gz
 	find $(DEST) -type d -exec chmod 755 {} +
