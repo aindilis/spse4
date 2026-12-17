@@ -45,7 +45,8 @@ mechanism (pydiode, USB, etc.).
 - Live event polling: new/changed tasks repaint within 3 seconds
 - Keyboard: `r` refresh, `f` focus selected, `Esc` clear selection/goal,
   `/` mark tasks matching a search (all microtheories), `M` mark pasted
-  ids (efs-brief's `ready:` line works), `m` go to the next marked task
+  ids (efs-brief's `ready:` line works), `m` go to the next marked task,
+  `Esc` twice clears the marks
 - `?mark=a,b,mt/c` in the URL marks those tasks on load
 
 ## Running against the demo server

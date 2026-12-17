@@ -10,7 +10,9 @@
   counts them.  `/` marks every task whose id or text matches (a
   case-insensitive regex; plain text works too), `M` marks pasted ids
   (efs-brief's `ready:` line works as is; empty input clears), and `m`
-  goes to the next marked task, switching microtheory as needed.
+  goes to the next marked task, switching microtheory as needed.  `Esc`
+  clears the selection first, then (pressed again) the marks.  Searches
+  read all microtheories in parallel, with a "searching" cue.
   `?mark=a,b,mt/c` marks tasks on load.  Client only: no server change.
 
 ## v0.3.10 — 2026-12-16

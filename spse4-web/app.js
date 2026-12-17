@@ -590,7 +590,7 @@
     const critCount = Array.from(critSet).length;
     const markedHere = marksIn(State.mt).length;
     document.getElementById('s-tasks').textContent = `${els.nodes.length} tasks` +
-      (State.marks.length ? ` · ${markedHere} marked here, ${State.marks.length} in all (m: next)` : '');
+      (State.marks.length ? ` · ${markedHere} marked here, ${State.marks.length} in all (m: next, Esc twice: clear)` : '');
     document.getElementById('s-edges').textContent = `${els.edges.length} edges`;
     document.getElementById('s-crit').textContent = critCount
       ? `critical path: ${critCount} nodes`
@@ -613,6 +613,8 @@
   //   /                   mark every task whose id or text matches
   //                       (case-insensitive regex; plain text works too)
   //   m                   go to the next marked task
+  //   Esc                 clears the selection and goal first; pressed
+  //                       again with nothing selected, clears the marks
 
   function marksIn(mt) {
     return State.marks.filter(k => k.mt === mt);
@@ -639,19 +641,28 @@
   }
 
   // Every task in every microtheory in the selector, as [{mt, id, label}].
+  // Fetched in parallel, with a "searching" cue, since there can be many.
   async function allTasks() {
-    const out = [];
-    for (const mt of selectorMts()) {
-      try {
-        const snap = await API.get('/projection?mt=' + encodeURIComponent(mt));
-        for (const n of ((snap.elements || {}).nodes || [])) {
-          out.push({ mt, id: n.data.id, label: n.data.label || '' });
+    const statusEl = document.getElementById('s-tasks');
+    const before = statusEl.textContent;
+    statusEl.textContent = 'searching all microtheories…';
+    document.body.style.cursor = 'progress';
+    try {
+      const lists = await Promise.all(selectorMts().map(async (mt) => {
+        try {
+          const snap = await API.get('/projection?mt=' + encodeURIComponent(mt));
+          return ((snap.elements || {}).nodes || [])
+            .map(n => ({ mt, id: n.data.id, label: n.data.label || '' }));
+        } catch (err) {
+          console.warn('marks: could not read', mt, err);
+          return [];
         }
-      } catch (err) {
-        console.warn('marks: could not read', mt, err);
-      }
+      }));
+      return lists.flat();
+    } finally {
+      document.body.style.cursor = '';
+      if (statusEl.textContent === 'searching all microtheories…') statusEl.textContent = before;
     }
-    return out;
   }
 
   // Turn ids ("a", "mt/a") into marks; returns the ids that matched nothing.
@@ -1632,6 +1643,10 @@
       else if (e.key === 'm') { e.preventDefault(); nextMark(); }
       else if (e.key === 'M') { e.preventDefault(); promptMarkIds(); }
       else if (e.key === '/') { e.preventDefault(); promptSearch(); }
+      else if (e.key === 'Escape' && !State.selectedId && !State.goalId && State.marks.length) {
+        // A second Escape, with nothing selected, clears the marks.
+        setMarks([]);
+      }
       else if (e.key === 'Escape') {
         State.selectedId = null;
         State.goalId = null;
