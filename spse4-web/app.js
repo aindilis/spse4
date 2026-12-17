@@ -39,6 +39,9 @@
     lastEventTime: 0,
     pollTimer: null,
     lastSnapshot: null,    // last projection data
+    marks: [],             // [{mt, id}] marked tasks, across microtheories
+    markIdx: -1,           // which mark `m` visited last
+    pendingFocus: null,    // task id to select and centre after the next render
   };
 
   // ============================================================
@@ -291,6 +294,15 @@
         style: {
           'border-width': 2.5,
           'border-color': cssVar('--crit-br') || '#7f77dd',
+        },
+      },
+
+      // Marked nodes (from ?mark=, M, or / search), across microtheories
+      {
+        selector: 'node.marked',
+        style: {
+          'border-width': 4,
+          'border-color': '#e8590c',
         },
       },
 
@@ -562,9 +574,23 @@
 
     cy.fit(null, 30);
 
+    applyMarks();
+    if (State.pendingFocus) {
+      const target = cy.getElementById(State.pendingFocus);
+      State.pendingFocus = null;
+      if (target.length) {
+        cy.elements().unselect();
+        target.select();
+        State.selectedId = target.id();
+        cy.animate({ center: { eles: target }, zoom: 1.3, duration: 220 });
+      }
+    }
+
     // Stats
     const critCount = Array.from(critSet).length;
-    document.getElementById('s-tasks').textContent = `${els.nodes.length} tasks`;
+    const markedHere = marksIn(State.mt).length;
+    document.getElementById('s-tasks').textContent = `${els.nodes.length} tasks` +
+      (State.marks.length ? ` · ${markedHere} marked here, ${State.marks.length} in all (m: next)` : '');
     document.getElementById('s-edges').textContent = `${els.edges.length} edges`;
     document.getElementById('s-crit').textContent = critCount
       ? `critical path: ${critCount} nodes`
@@ -572,6 +598,139 @@
 
     renderFilterChips(snapshot);
     renderPanel();
+  }
+
+  // ============================================================
+  // Marks: a set of tasks highlighted across microtheories
+  // ============================================================
+  //
+  // Like SPSE2's "Select > By Search", but the set survives switching
+  // microtheories, and `m` walks through it, switching as it goes.
+  //   ?mark=a,b,mt/c      mark tasks on load (bare ids are looked up in
+  //                       every microtheory in the selector)
+  //   M                   paste ids to mark (efs-brief's "ready:" line works
+  //                       as is); empty input clears the marks
+  //   /                   mark every task whose id or text matches
+  //                       (case-insensitive regex; plain text works too)
+  //   m                   go to the next marked task
+
+  function marksIn(mt) {
+    return State.marks.filter(k => k.mt === mt);
+  }
+
+  function applyMarks() {
+    if (!cy) return;
+    cy.nodes().removeClass('marked');
+    for (const k of marksIn(State.mt)) cy.getElementById(k.id).addClass('marked');
+    updateMarkLabels();
+  }
+
+  // The selector shows how many marked tasks each microtheory holds.
+  function updateMarkLabels() {
+    const sel = document.getElementById('mt-select');
+    Array.from(sel.options).forEach(o => {
+      const n = marksIn(o.value).length;
+      o.textContent = n ? `${o.value}  (${n} marked)` : o.value;
+    });
+  }
+
+  function selectorMts() {
+    return Array.from(document.getElementById('mt-select').options).map(o => o.value);
+  }
+
+  // Every task in every microtheory in the selector, as [{mt, id, label}].
+  async function allTasks() {
+    const out = [];
+    for (const mt of selectorMts()) {
+      try {
+        const snap = await API.get('/projection?mt=' + encodeURIComponent(mt));
+        for (const n of ((snap.elements || {}).nodes || [])) {
+          out.push({ mt, id: n.data.id, label: n.data.label || '' });
+        }
+      } catch (err) {
+        console.warn('marks: could not read', mt, err);
+      }
+    }
+    return out;
+  }
+
+  // Turn ids ("a", "mt/a") into marks; returns the ids that matched nothing.
+  async function resolveMarks(ids) {
+    const tasks = await allTasks();
+    const marks = [];
+    const missing = [];
+    for (const raw of ids) {
+      const slash = raw.indexOf('/');
+      const mt = slash > 0 ? raw.slice(0, slash) : null;
+      const id = slash > 0 ? raw.slice(slash + 1) : raw;
+      const hits = tasks.filter(t => t.id === id && (!mt || t.mt === mt));
+      if (hits.length) hits.forEach(t => marks.push({ mt: t.mt, id: t.id }));
+      else missing.push(raw);
+    }
+    return { marks, missing };
+  }
+
+  function setMarks(marks, note) {
+    const seen = new Set();
+    State.marks = marks.filter(k => {
+      const key = k.mt + '/' + k.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    State.markIdx = -1;
+    if (State.lastSnapshot) render(State.lastSnapshot);
+    if (note) alert(note);
+  }
+
+  // "ready: a, b, c" or "a b c" or "a,b,c" -> ['a', 'b', 'c']
+  function parseIdList(text) {
+    return text.replace(/^\s*ready:\s*/i, '')
+      .split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+  }
+
+  async function promptMarkIds() {
+    const text = prompt('Ids to mark (paste efs-brief\'s "ready:" line; empty clears):', '');
+    if (text === null) return;
+    const ids = parseIdList(text);
+    if (!ids.length) { setMarks([]); return; }
+    const { marks, missing } = await resolveMarks(ids);
+    setMarks(marks, missing.length
+      ? `Marked ${marks.length}. Not found in any microtheory in the selector: ${missing.join(', ')}`
+      : null);
+    if (marks.length) nextMark();
+  }
+
+  async function promptSearch() {
+    const q = prompt('Mark tasks whose id or text matches:', '');
+    if (q === null || !q.trim()) return;
+    let re;
+    try { re = new RegExp(q.trim(), 'i'); }
+    catch (_) { re = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
+    const tasks = await allTasks();
+    const marks = tasks.filter(t => re.test(t.id) || re.test(t.label)).map(t => ({ mt: t.mt, id: t.id }));
+    setMarks(marks, marks.length ? null : `No task matches "${q.trim()}".`);
+    if (marks.length) nextMark();
+  }
+
+  // Go to the next marked task, switching microtheory if needed.
+  function nextMark() {
+    if (!State.marks.length) return;
+    State.markIdx = (State.markIdx + 1) % State.marks.length;
+    const k = State.marks[State.markIdx];
+    if (k.mt === State.mt && State.lastSnapshot) {
+      State.pendingFocus = k.id;
+      render(State.lastSnapshot);
+      renderPanel();
+      return;
+    }
+    const sel = document.getElementById('mt-select');
+    State.mt = k.mt;
+    sel.value = k.mt;
+    State.goalId = null;
+    updateGoalChip();
+    State.pendingFocus = k.id;
+    refresh();
   }
 
   function renderFilterChips(snapshot) {
@@ -1470,6 +1629,9 @@
       else if (e.key === 'n') { e.preventDefault(); NewTaskModal.open(); }
       else if (e.key === 'e') { e.preventDefault(); EdgeModal.openForCreate(); }
       else if (e.key === 'l') { e.preventDefault(); setFullText(!State.fullText); }
+      else if (e.key === 'm') { e.preventDefault(); nextMark(); }
+      else if (e.key === 'M') { e.preventDefault(); promptMarkIds(); }
+      else if (e.key === '/') { e.preventDefault(); promptSearch(); }
       else if (e.key === 'Escape') {
         State.selectedId = null;
         State.goalId = null;
@@ -1526,6 +1688,15 @@
     await checkHealth();
     await refresh();
     State.pollTimer = setInterval(pollEvents, 3000);
+    // ?mark=a,b,mt/c : mark those tasks and go to the first one
+    const markParam = new URLSearchParams(window.location.search).get('mark');
+    if (markParam) {
+      const { marks, missing } = await resolveMarks(parseIdList(markParam));
+      setMarks(marks, missing.length
+        ? `Not found in any microtheory in the selector: ${missing.join(', ')}`
+        : null);
+      if (marks.length) nextMark();
+    }
   }
 
   if (document.readyState === 'loading') {

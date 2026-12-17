@@ -1,5 +1,18 @@
 # SPSE4 — Changelog
 
+## v0.3.11 — 2026-12-16
+
+### Added
+
+- **Marks across microtheories** in the web client, after SPSE2's
+  "Select > By Search".  Marked tasks get an orange border, the
+  microtheory selector shows how many each holds, and the status line
+  counts them.  `/` marks every task whose id or text matches (a
+  case-insensitive regex; plain text works too), `M` marks pasted ids
+  (efs-brief's `ready:` line works as is; empty input clears), and `m`
+  goes to the next marked task, switching microtheory as needed.
+  `?mark=a,b,mt/c` marks tasks on load.  Client only: no server change.
+
 ## v0.3.10 — 2026-12-16
 
 ### Added

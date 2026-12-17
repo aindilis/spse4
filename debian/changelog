@@ -1,3 +1,12 @@
+spse4 (0.3.11) unstable; urgency=medium
+
+  * Web client: marks across microtheories, after SPSE2's Select > By
+    Search.  `/` marks tasks matching a search, `M` marks pasted ids
+    (efs-brief's "ready:" line), `m` goes to the next marked task;
+    ?mark=a,b,mt/c marks on load.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Wed, 16 Dec 2026 19:30:00 -0500
+
 spse4 (0.3.10) unstable; urgency=medium
 
   * New command spse4-show: print microtheories from MySQL or a seed file,
